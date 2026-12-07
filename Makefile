@@ -2,6 +2,7 @@ CXX = g++
 CXXFLAGS = -std=c++23 -Wall -Wextra -O2
 TARGET = treenity
 SRCS = main.cpp
+GITINETTE ?= ./gitinette
 
 all: $(TARGET)
 
@@ -11,4 +12,8 @@ $(TARGET): $(SRCS)
 clean:
 	rm -f $(TARGET)
 
-.PHONY: all clean
+# Check commit messages and branch names against the project conventions (see COMMITS.md)
+gitinette:
+	$(GITINETTE) --evaluation
+
+.PHONY: all clean gitinette
