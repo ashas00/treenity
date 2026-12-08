@@ -68,4 +68,13 @@ if ! git merge-base --is-ancestor main "$feature_branch"; then
 fi
 
 git merge --no-ff -m "$merge_message" "$feature_branch"
-echo "Merged '$feature_branch' into local main. No remote push was performed."
+echo "Merged '$feature_branch' into local main."
+
+read -r -p "Push to origin/main? [Y/n]: " push_confirm
+push_confirm=${push_confirm:-Y}
+if [[ "$push_confirm" =~ ^[yY]$ ]]; then
+    git push origin main
+    echo "Pushed to origin/main."
+else
+    echo "Push skipped. Run 'git push origin main' manually when ready."
+fi
