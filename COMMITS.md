@@ -55,6 +55,16 @@ Not: `anton`, `test`, `my-branch`.
 3. Merge into `main` via a merge commit / PR — **don't commit directly to `main`**
    (only tiny non-breaking fixes like typos are tolerated there).
 
+The helper scripts automate this workflow:
+
+- `./create-branch.sh` prompts for a branch name, validates it, updates `main`
+  from `origin/main` using a fast-forward-only update, then creates the branch.
+- `./merge-to-main.sh` must be run from a clean feature branch that has been
+  rebased on `origin/main`. It prompts with a Conventional Commit merge-message
+  suggestion, then creates a local `--no-ff` merge commit on `main`. It does not
+  push. If your workflow requires a PR, merge it there using a merge commit
+  without squashing instead of using this local merge script.
+
 ## Fixing mistakes
 
 Rename a branch:
