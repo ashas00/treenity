@@ -18,3 +18,14 @@ enum class MESSAGE_TYPE : std::uint8_t
 	DELIVER = 0x90,
 	SHUTDOWN = 0x91
 };
+
+enum class ERROR_TYPE : std::uint8_t
+{
+	TOPIC_EXISTS = 1,
+	TOPIC_NOT_FOUND = 2,
+	CLIENT_NOT_FOUND = 3,
+	CLIENT_BUSY = 4,
+	TOO_LARGE = 5,
+	SHUTTING_DOWN = 6,
+	BAD_REQUEST = 7
+};
