@@ -18,6 +18,7 @@ target_compile_options(warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion)
 
 add_library(protocol)
 target_sources(protocol PUBLIC FILE_SET CXX_MODULES FILES
+    src/common/protocol_constants.cppm
     src/common/protocol_types.cppm
 )
 target_link_libraries(protocol PRIVATE warnings)

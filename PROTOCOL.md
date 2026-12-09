@@ -1,6 +1,6 @@
 # treenity wire protocol
 
-> **Status: draft for review.** Nothing here is implemented yet. Open questions are at the end.
+> **Status: draft for review.** Shared protocol constants and message type codes are implemented; other protocol behavior is still under development. Open questions are at the end.
 
 This document is the contract between `server` and `client`. Both sides are written by different people
 in parallel, so any change to it goes through its own branch and is agreed by both before code changes.
