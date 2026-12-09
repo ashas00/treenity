@@ -1,0 +1,20 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  tests:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same toolchain image as locally (Dockerfile): GCC 16, CMake 4.4.3, Ninja.
+      - name: Build server and client
+        run: make docker-all
+
+      - name: Run unit tests (ASan + UBSan)
+        run: make docker-test
