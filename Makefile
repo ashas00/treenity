@@ -14,12 +14,12 @@ $(BUILD_DIR)/build.ninja:
 	    -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
 	    -DCMAKE_CXX_FLAGS="$(SANITIZERS)"
 
-test: test.cpp types.cpp
-	g++ -std=c++23 -Wall -Wextra test.cpp -o protocol-test
-	./protocol-test
+test: $(BUILD_DIR)/build.ninja
+	cmake --build $(BUILD_DIR) --target unit_tests
+	ctest --test-dir $(BUILD_DIR) --output-on-failure --no-tests=error
 
 clean:
-	rm -rf $(BUILD_DIR) server client protocol-test
+	rm -rf $(BUILD_DIR) server client
 
 re: clean
 	$(MAKE) all
