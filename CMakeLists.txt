@@ -44,7 +44,10 @@ include(GoogleTest)
 # `make test` builds this target: add every test executable to it.
 add_custom_target(unit_tests)
 
-add_executable(protocol_tests EXCLUDE_FROM_ALL tests/protocol_types_test.cpp)
+add_executable(protocol_tests EXCLUDE_FROM_ALL
+    tests/protocol_constants_test.cpp
+    tests/protocol_types_test.cpp
+)
 target_link_libraries(protocol_tests PRIVATE protocol warnings GTest::gtest_main)
 gtest_discover_tests(protocol_tests)
 add_dependencies(unit_tests protocol_tests)
