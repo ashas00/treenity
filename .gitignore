@@ -1,3 +1,5 @@
 *:Zone.Identifier
-protocol-test
-treenity
+build/
+/server
+/client
+/protocol-test
