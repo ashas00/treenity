@@ -1,5 +1,4 @@
 *:Zone.Identifier
-build/
-build-gcc16/
+build*/
 /server
 /client
