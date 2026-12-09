@@ -6,17 +6,36 @@ export module protocol_constants;
 
 import std;
 
+// Frame layout, PROTOCOL.md section 2: [u32 len][u8 type][payload]
 export inline constexpr std::size_t kMaxFrameSize = 4096;
-export inline constexpr std::size_t kLenFieldSize = 4;
-export inline constexpr std::size_t kTypeFieldSize = 1;
-export inline constexpr std::size_t kFrameHeaderSize = 5;
-export inline constexpr std::size_t kClientPidSize = 4;
-export inline constexpr std::size_t kStrLenFieldSize = 2;
+export inline constexpr std::size_t kLenFieldSize = sizeof(std::uint32_t);
+export inline constexpr std::size_t kTypeFieldSize = sizeof(std::uint8_t);
+export inline constexpr std::size_t kFrameHeaderSize = kLenFieldSize + kTypeFieldSize;
+export inline constexpr std::size_t kClientPidSize = sizeof(std::uint32_t);
+export inline constexpr std::size_t kStrLenFieldSize = sizeof(std::uint16_t);
+
+// Limits, PROTOCOL.md sections 1 and 3
 export inline constexpr std::size_t kMaxRecordSize = 1024;
 export inline constexpr std::size_t kMaxNameLength = 32;
+
+// Timeouts, PROTOCOL.md section 4
 export inline constexpr std::chrono::seconds kReplyTimeout{2};
 export inline constexpr std::chrono::seconds kShutdownGrace{5};
+
+// Channel paths, PROTOCOL.md section 1
 export inline constexpr std::string_view kReplySuffix = "@reply.";
 export inline constexpr std::string_view kConsumerSeparator = ".";
 
+// Frames are atomic only up to PIPE_BUF. Linux only on purpose: PIPE_BUF is 512 on macOS.
 static_assert(kMaxFrameSize == PIPE_BUF);
+
+// The largest request, PRODUCE with a topic of maximum length and a record of maximum size,
+// must fit in one frame.
+static_assert(kFrameHeaderSize + kClientPidSize
+                  + (kStrLenFieldSize + kMaxNameLength)   // str topic
+                  + 2 * kStrLenFieldSize + kMaxRecordSize // bytes key + bytes value
+              <= kMaxFrameSize);
+
+// A str length prefix is a u16, so the limits must fit in it.
+static_assert(kMaxNameLength <= std::numeric_limits<std::uint16_t>::max());
+static_assert(kMaxRecordSize <= std::numeric_limits<std::uint16_t>::max());
