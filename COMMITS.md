@@ -54,7 +54,8 @@ Not: `anton`, `test`, `my-branch`.
    (without an argument it asks for the name). It checks the name, creates the branch
    and pushes it to `origin`.
 2. Commit using the format above and push.
-3. Open a pull request into `main`. CI runs `gitinette` and the unit tests on it.
+3. Open a pull request into `main`. The template starts with `Closes #`: add the issue
+   number, so merging the PR closes the issue. CI runs `gitinette` and the unit tests on it.
 4. After review and green checks, merge it on GitHub with **Create a merge commit**
    (not squash or rebase). **Don't commit directly to `main`.**
 5. To undo a merged PR, use the **Revert** button on the PR: it opens a new PR
