@@ -50,20 +50,17 @@ Not: `anton`, `test`, `my-branch`.
 
 ## Workflow
 
-1. Branch off `main`: `git switch -c feat/tree-printer main`
-2. Commit using the format above.
-3. Merge into `main` via a merge commit / PR — **don't commit directly to `main`**
-   (only tiny non-breaking fixes like typos are tolerated there).
+1. Create a branch from the latest `origin/main`: `./create-branch.sh feat/tree-printer`
+   (without an argument it asks for the name). It checks the name, creates the branch
+   and pushes it to `origin`.
+2. Commit using the format above and push.
+3. Open a pull request into `main`. CI runs `gitinette` and the unit tests on it.
+4. After review and green checks, merge it on GitHub with **Create a merge commit**
+   (not squash or rebase). **Don't commit directly to `main`.**
+5. To undo a merged PR, use the **Revert** button on the PR: it opens a new PR
+   with the revert, so the revert goes through review and CI as well.
 
-The helper scripts automate this workflow:
-
-- `./create-branch.sh` prompts for a branch name, validates it, updates `main`
-  from `origin/main` using a fast-forward-only update, then creates the branch.
-- `./merge-to-main.sh` must be run from a clean feature branch that has been
-  rebased on `origin/main`. It prompts with a Conventional Commit merge-message
-  suggestion, then creates a local `--no-ff` merge commit on `main`. It does not
-  push. If your workflow requires a PR, merge it there using a merge commit
-  without squashing instead of using this local merge script.
+The backlog issues are titled with the branch name to use, e.g. `feat/byte-writer`.
 
 ## Fixing mistakes
 
