@@ -1,40 +1,31 @@
 #!/usr/bin/env bash
+# Create a feature branch from the latest origin/main and push it.
+# Usage: ./create-branch.sh [<type>/<name>]    (asks for the name if it is not given)
 set -euo pipefail
 
-valid_branch_name() {
-    local name=$1
-    [[ "$name" =~ ^(feat|fix|chore|refactor|test|docs|style|perf|build|ci|revert)/[[:alnum:]_.-]+(/[[:alnum:]_.-]+)*$ ]] \
-        && git check-ref-format --branch "$name" >/dev/null 2>&1
-}
+name_re='^(feat|fix|chore|refactor|test|docs|style|perf|build|ci|revert)/[[:alnum:]_.-]+(/[[:alnum:]_.-]+)*$'
 
-repo_root=$(git rev-parse --show-toplevel)
-cd "$repo_root"
+die() { echo "$*" >&2; exit 1; }
 
-while true; do
-    read -r -p "New branch name (<type>/<name>): " branch_name
-    if [[ -z "$branch_name" ]]; then
-        echo "Branch name cannot be empty." >&2
-        exit 1
-    fi
-    if ! valid_branch_name "$branch_name"; then
-        echo "Invalid branch name. Use <type>/<name>, for example feat/topic-creation." >&2
-        continue
-    fi
-    break
+cd "$(git rev-parse --show-toplevel)"
+
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    die "You have uncommitted changes. Commit or stash them first."
+fi
+
+branch=${1:-}
+while [[ ! "$branch" =~ $name_re ]] || ! git check-ref-format --branch "$branch" >/dev/null 2>&1; do
+    [[ -n "$branch" ]] && echo "Invalid name '$branch'. Use <type>/<name>, e.g. feat/byte-writer." >&2
+    [[ -t 0 ]] || exit 1
+    read -r -p "New branch name (<type>/<name>): " branch
 done
 
-if [[ -n "$(git status --porcelain)" ]]; then
-    echo "Working tree is not clean. Commit or stash changes before creating a branch." >&2
-    exit 1
+git fetch --quiet origin main
+if git show-ref --quiet "refs/heads/$branch" || git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+    die "Branch '$branch' already exists locally or on origin."
 fi
 
-git fetch origin
-if git show-ref --verify --quiet "refs/heads/$branch_name" \
-    || git show-ref --verify --quiet "refs/remotes/origin/$branch_name"; then
-    echo "Branch '$branch_name' already exists locally or on origin." >&2
-    exit 1
-fi
-
-git switch main
-git merge --ff-only origin/main
-git switch -c "$branch_name"
+git switch --no-track -c "$branch" origin/main
+git push --quiet -u origin "$branch" \
+    || echo "Push failed; the branch exists locally. Push it later with: git push -u origin $branch" >&2
+echo "On '$branch', based on origin/main."
