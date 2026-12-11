@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 4.4)
 
 # Opt-in gate for `import std`. The UUID belongs to CMake 4.4.x: keep it in sync with
-# CMAKE_VERSION in the Dockerfile.
+# CMAKE_VERSION in .github/workflows/tests.yml.
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "f35a9ac6-8463-4d38-8eec-5d6008153e7d")
 
 project(treenity LANGUAGES CXX)
