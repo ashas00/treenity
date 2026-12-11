@@ -25,6 +25,7 @@ export inline constexpr std::chrono::seconds kShutdownGrace{5};
 // Channel paths, PROTOCOL.md section 1
 export inline constexpr std::string_view kReplySuffix = "@reply.";
 export inline constexpr std::string_view kConsumerSeparator = ".";
+export inline constexpr std::string_view kLockSuffix = "@lock";
 
 // Frames are atomic only up to PIPE_BUF. Linux only on purpose: PIPE_BUF is 512 on macOS.
 static_assert(kMaxFrameSize == PIPE_BUF);
