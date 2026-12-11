@@ -25,4 +25,5 @@ TEST(ProtocolConstants, Timeouts) {
 TEST(ProtocolConstants, ChannelPaths) {
     EXPECT_EQ(kReplySuffix, "@reply.");
     EXPECT_EQ(kConsumerSeparator, ".");
+    EXPECT_EQ(kLockSuffix, "@lock");
 }
