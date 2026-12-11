@@ -9,12 +9,28 @@ jobs:
   tests:
     name: Build and unit tests
     runs-on: ubuntu-latest
+    # GCC 16: GCC 15 ships `import std` but crashes when the std module
+    # is built with -fsanitize=undefined.
+    container:
+      image: gcc:16
+      # LeakSanitizer (part of ASan) needs ptrace inside the container.
+      options: --cap-add=SYS_PTRACE
+    env:
+      # The `import std` UUID in CMakeLists.txt is tied to the CMake version.
+      CMAKE_VERSION: 4.4.3
     steps:
       - uses: actions/checkout@v7
 
-      # Same toolchain image as locally (Dockerfile): GCC 16, CMake 4.4.3, Ninja.
+      - name: Install CMake and Ninja
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ninja-build
+          curl -fsSL "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" \
+            | tar -xz -C /opt
+          echo "/opt/cmake-${CMAKE_VERSION}-linux-x86_64/bin" >> "$GITHUB_PATH"
+
       - name: Build server and client
-        run: make docker-all
+        run: make
 
       - name: Run unit tests (ASan + UBSan)
-        run: make docker-test
+        run: make test
