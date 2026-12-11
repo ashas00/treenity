@@ -19,6 +19,7 @@ target_compile_options(warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion)
 add_library(protocol)
 target_sources(protocol PUBLIC FILE_SET CXX_MODULES FILES
     src/common/byte_writer.cppm
+    src/common/exit_codes.cppm
     src/common/name_validation.cppm
     src/common/protocol_constants.cppm
     src/common/protocol_types.cppm
@@ -48,6 +49,7 @@ add_custom_target(unit_tests)
 
 add_executable(protocol_tests EXCLUDE_FROM_ALL
     tests/byte_writer_test.cpp
+    tests/exit_codes_test.cpp
     tests/name_validation_test.cpp
     tests/protocol_constants_test.cpp
     tests/protocol_types_test.cpp
