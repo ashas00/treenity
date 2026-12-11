@@ -20,6 +20,9 @@ e.g. `/tmp/treenity.server.1337`.
 - The reply path uses `@`, which is not allowed in names (`^[a-zA-Z0-9_.-]{1,32}$`),
   so it can never collide with a consumer channel.
 - The consumer path is the `ipc` field shown by `info`.
+- The lock file `<ipc>@lock` is a regular file, not a FIFO. The server creates it next to the main FIFO
+  and removes it on exit; clients lock it while writing a request (section 2).
+  `@` keeps it from colliding with a consumer named `lock`.
 
 ## 2. Frames
 
@@ -31,8 +34,12 @@ Every message on every channel is one frame:
 
 - `len` = number of bytes after the `len` field (`type` + `payload`).
 - All integers are little-endian.
-- A whole frame is at most `PIPE_BUF` (4096) bytes and is written with a single `write()`.
-  POSIX guarantees such writes are atomic, so frames from many clients never interleave on the main FIFO.
+- A whole frame is at most 4096 bytes.
+- POSIX makes a FIFO write atomic only up to `PIPE_BUF` bytes: 4096 on Linux, but 512 on macOS.
+  So a client takes an exclusive `flock()` on `<ipc>@lock`, writes the whole request frame
+  (repeating `write()` after a partial one), and releases the lock before waiting for the reply.
+  Frames from many clients never interleave on the main FIFO on either system.
+- The server is the only writer of reply and consumer FIFOs, so they need no lock.
 
 Field types used below:
 
@@ -110,7 +117,7 @@ whether a consumer process is still alive (`kill(pid, 0)`).
 
 1. The client creates its reply FIFO and opens it `O_RDONLY | O_NONBLOCK` **before** sending the request,
    so the server never blocks or fails on opening it.
-2. The client writes the request to the main FIFO.
+2. The client writes the request to the main FIFO under the lock on `<ipc>@lock` (section 2).
 3. The server opens the reply FIFO `O_WRONLY | O_NONBLOCK`, writes one reply frame, closes it.
 4. The client waits with `poll()` and a timeout of 2 s. No reply in time → exit 3.
 5. The client removes its reply FIFO before it exits.
@@ -153,7 +160,7 @@ Start offset:
   1. Replies `ERR SHUTTING_DOWN` to new `PRODUCE*` and `SUBSCRIBE`; still accepts `COMMIT` and `DISCONNECT`.
   2. Sends `SHUTDOWN` to every consumer.
   3. Waits up to 5 s for every consumer's `DISCONNECT`.
-  4. Removes the main FIFO and all consumer FIFOs, exits with 0.
+  4. Removes the main FIFO, the lock file and all consumer FIFOs, exits with 0.
 - **Consumer gets `SHUTDOWN`:** sends `DISCONNECT name`, exits with 0.
 - **Consumer FIFO hits EOF without `SHUTDOWN`:** the server died → exit 3.
 - **Server cannot write to a consumer (`EPIPE`):** the consumer is dead; the server drops it like a `DISCONNECT`.
@@ -163,6 +170,8 @@ Start offset:
 - Reply FIFO path is `<ipc>@reply.<client_pid>` instead of `<ipc>.reply.<client_pid>`:
   with `.` a subscriber named `reply.1234` would get the same path as the reply FIFO of process 1234.
   It also keeps "remove `<ipc>.*` on shutdown" from deleting the clients' reply FIFOs.
+- Requests are written under an `flock()` on `<ipc>@lock` instead of relying on atomic writes of up to
+  `PIPE_BUF` bytes: `PIPE_BUF` is 512 on macOS, and the project must run on both macOS and Linux.
 
 ## 6. Open questions
 
