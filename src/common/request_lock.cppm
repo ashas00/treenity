@@ -23,6 +23,7 @@ std::unexpected<std::error_code> last_error() {
 // with its owner, like the FIFOs.
 export class LockFile {
 public:
+    [[nodiscard]]
     static std::expected<LockFile, std::error_code> create(std::string path) {
         const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
         if (fd == -1) {
@@ -61,6 +62,7 @@ export class RequestLock {
 public:
     // Waits until no other client holds the lock. Fails with ENOENT when there is no lock file,
     // that is, no server is running.
+    [[nodiscard]]
     static std::expected<RequestLock, std::error_code> acquire(const std::string& path) {
         const int fd = ::open(path.c_str(), O_RDWR);
         if (fd == -1) {
