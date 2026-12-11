@@ -54,6 +54,7 @@ std::expected<bool, std::error_code> wait_for(
 // the server creates a consumer FIFO at SUBSCRIBE but opens it only at READY.
 export class FifoNode {
 public:
+    [[nodiscard]]
     static std::expected<FifoNode, std::error_code> create(std::string path) {
         if (::mkfifo(path.c_str(), 0600) == -1) {
             return last_error();
@@ -90,6 +91,7 @@ private:
 // transfers a whole frame.
 export class Fifo {
 public:
+    [[nodiscard]]
     static std::expected<Fifo, std::error_code> open(const std::string& path, int flags) {
         while (true) {
             const int fd = ::open(path.c_str(), flags);
@@ -118,6 +120,7 @@ public:
     // Writes one whole frame, repeating write() after a partial one: a write larger than PIPE_BUF
     // (512 bytes on macOS) may be split. Fails with std::errc::broken_pipe when no reader is left,
     // provided the process ignores SIGPIPE.
+    [[nodiscard]]
     std::expected<void, std::error_code> write_frame(std::span<const std::byte> frame) {
         if (frame.size() > kMaxFrameSize) {
             return std::unexpected{std::make_error_code(std::errc::message_size)};
@@ -141,6 +144,7 @@ public:
     // when every writer has closed the FIFO between two frames: a consumer that sees it without
     // SHUTDOWN knows the server died. Fails with std::errc::bad_message if len is out of range or
     // the stream ends inside a frame.
+    [[nodiscard]]
     std::expected<std::optional<std::vector<std::byte>>, std::error_code> read_frame() {
         std::array<std::byte, kLenFieldSize> len_field{};
         const auto len_read = read_fully(len_field);
@@ -174,6 +178,7 @@ public:
 
     // Returns true once a read would not block: data has arrived or every writer has closed.
     // Returns false if the timeout runs out first.
+    [[nodiscard]]
     std::expected<bool, std::error_code> wait_readable(std::chrono::milliseconds timeout) {
         return wait_for(fd_, POLLIN, timeout);
     }
