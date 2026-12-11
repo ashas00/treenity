@@ -3,3 +3,6 @@ build*/
 /server
 /client
 .vscode/
+# Claude Code: personal settings and notes stay on each machine
+.claude/settings.local.json
+CLAUDE.local.md
