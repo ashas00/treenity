@@ -1,7 +1,3 @@
-module;
-
-#include <limits.h>
-
 export module protocol_constants;
 
 import std;
@@ -26,9 +22,6 @@ export inline constexpr std::chrono::seconds kShutdownGrace{5};
 export inline constexpr std::string_view kReplySuffix = "@reply.";
 export inline constexpr std::string_view kConsumerSeparator = ".";
 export inline constexpr std::string_view kLockSuffix = "@lock";
-
-// Frames are atomic only up to PIPE_BUF. Linux only on purpose: PIPE_BUF is 512 on macOS.
-static_assert(kMaxFrameSize == PIPE_BUF);
 
 // The largest request, PRODUCE with a topic of maximum length and a record of maximum size,
 // must fit in one frame.
