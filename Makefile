@@ -1,7 +1,14 @@
 BUILD_DIR  := build
 BUILD_TYPE := Debug
 SANITIZERS := -fsanitize=address,undefined
-TOOLCHAIN  ?= $(HOME)/.treenity-toolchain
+
+# Where `make toolchain` installs. The campus home is small, so ~/sgoinfre wins when it exists.
+ifneq ($(wildcard $(HOME)/sgoinfre),)
+    TOOLCHAIN ?= $(HOME)/sgoinfre/treenity-toolchain
+else
+    TOOLCHAIN ?= $(HOME)/.treenity-toolchain
+endif
+
 # The `import std` UUID in CMakeLists.txt belongs to this CMake version.
 TOOLCHAIN_CMAKE := 4.4.3
 
