@@ -48,35 +48,88 @@ compares output and exit codes, sends SIGINT, and checks that no IPC file is lef
 Dependencies: `M1 → M3 → M4 → M5 → M6`. **M2 has no dependency on IPC and runs in parallel with M1**,
 so each of us has independent work from the start.
 
-### M0: Foundations (done)
+### M0: Protocol layer
 
-Protocol modules in `src/common/` (byte reader/writer, frame codec, FIFO, request lock, IPC paths,
+Done: protocol modules in `src/common/` (byte reader/writer, frame codec, FIFO, request lock, IPC paths,
 name validation, exit codes), the build on macOS, Linux and campus, CI with gitinette and unit tests.
 
-Still open before M0 can be closed:
-- [ ] Answer the open questions in `PROTOCOL.md` section 6 and change its status from "draft" to "agreed".
-- [ ] Delete the local branch `all`: `gitinette` reports it as a violation, and the evaluator runs
-      gitinette on a clone that may have it.
+Issues (GitHub milestone "Protocol layer", renamed to `M0 Protocol layer`):
+
+| Issue | What | Depends on |
+|---|---|---|
+| #41 `docs/protocol-exit-codes` | client exit code for every failure, the 1 > 3 > 2 precedence, **and** the open questions of `PROTOCOL.md` §6 | — |
+| #11 `feat/request-messages` | request structs | — |
+| #12 `feat/reply-messages` | reply structs | — |
+| #13 `feat/delivery-messages` | delivery structs | — |
+| #14 `feat/message-codec` | encode / decode every message | #11, #12, #13 |
+| #53 `build/makefile-cxxflags` | C++ standard visible in the Makefile | — |
+
+Decisions #41 has to record (both of us agree, before M1 code depends on them):
+- What `list` prints when there is no topic: an empty line or nothing.
+- The exit code of `TOO_LARGE`, and whether a text producer skips such a line or stops.
+- Whether 2 s is the reply timeout, and whether `TOPICS` may need more than one frame.
+
+M0 is closed when every issue above is merged and `PROTOCOL.md` says "Status: agreed".
 
 ### M1: Walking skeleton (`create`, `list`)
 
 Goal: the smallest end-to-end path through every layer: client → main FIFO → server → reply FIFO → client.
+M1 needs nothing from the subscriber, topic-thread or data-structure work, so it is not blocked by it.
 
-- Server: create the main FIFO and lock file, print the IPC identifier, run the request loop,
-  handle `CREATE` and `LIST`, clean up on SIGINT/SIGTERM.
-- Client: argument parsing for all subcommands (unknown ones exit 1), `create`, `list`.
-- Test harness: `tests/e2e/`, a `make e2e` target, a CI step.
+| Issue | What | Depends on |
+|---|---|---|
+| `test/e2e-harness` (new) | `tests/e2e/`, `make e2e`, CI step; the exit criteria below as scenarios | — (scenarios fail until the server and client land) |
+| #43 `feat/topic-log` | topic registry (`create`, `find`, `names`) and the per-topic log | — |
+| #44 `feat/client-request` | one request/reply exchange on the client side | #14, #41 |
+| #47 `feat/server-loop` (**narrowed**) | startup, request loop, `CREATE`, `LIST`, `BAD_REQUEST` | #14, #43 |
+| #48 `feat/server-shutdown` (**narrowed**) | SIGINT/SIGTERM: remove the main FIFO and the lock file, exit 0 | #47 |
+| #49 `feat/client-commands` (**narrowed**) | argument parser for every subcommand, `create`, `list` | parser: none; commands: #44 |
+| `feat/broken-frame-recovery` (new) | what the server does with a partial or malformed frame on the main FIFO | #47, ADR 0004 |
+| `ci/macos-build` (new) | build and run `make test` on macOS in CI | — |
+
+What moved out of the narrowed issues:
+- The other handlers of #47 → `feat/server-produce-handlers` (M3) and `feat/server-subscribe-handlers` (M4).
+- `SHUTDOWN` to consumers and the 5 s wait from #48 → `feat/shutdown-consumers` (M5).
+- `info` and its JSON from #49 → `feat/client-info` (M4).
+- #18 `feat/subscriber-registry` is server state, not protocol → M4.
+
+Also in M1, with no issue of its own:
+- ADR 0004 for the broken-frame policy (below), before `feat/broken-frame-recovery`.
+- ADR 0005 for the server threading model (which thread owns which state, and which lock guards it),
+  agreed at the end of M1, so that M3 adds topic threads without rewriting the loop.
+- Get `ft_fish` and `ft_aquarium` from the subject archive and note what they send and expect
+  (topic names, `--raw`, prefixes), in case it changes M3 or M4.
+- The italic first line of the README with both logins.
 
 Exit criteria (e2e):
-- `./server` prints one line to stdout: the IPC path; the FIFO exists at that path.
+- `./server` prints one line to stdout, the IPC path, **flushed** (the test reads it through a pipe);
+  the FIFO and the lock file exist.
 - `create user_events` prints `topic created`, exit 0; again → exit 2, message on stderr.
-- `list` prints `user_events,orders` (comma-separated, nothing else on stdout).
-- An invalid IPC identifier exits 1; an invalid topic name exits 1.
-- A client against a dead server exits 3 within the reply timeout.
-- After SIGINT the server exits 0 and none of `<ipc>`, `<ipc>@lock`, `<ipc>@reply.*` is left.
+- `list` prints `user_events,orders` (comma-separated, creation order, nothing else on stdout).
+- An invalid topic name, an unknown subcommand or a missing argument → exit 1 without contacting the server.
+- An IPC path with no server behind it (missing, or not a FIFO) → exit 1.
+- A server that does not answer (stopped with SIGSTOP) → the client exits 3 within the reply timeout
+  and leaves no reply FIFO.
+- After SIGINT or SIGTERM the server exits 0 and none of `<ipc>`, `<ipc>@lock`, `<ipc>@reply.*` is left.
 - Two servers run side by side without interfering.
+- A client killed halfway through writing a request does not stop the server from answering the next client.
+- 20 clients running `create` in parallel all get an answer, and `list` shows 20 topics.
+
+M1 is closed when all of this is green in CI on Linux and macOS; then tag `main` as `m1`.
+
+#### Open decision: broken frames on the main FIFO (ADR 0004)
+
+The server opens the main FIFO for reading and writing, so it never sees EOF. Today `read_frame`
+(`src/common/fifo.cppm`) therefore waits forever for the rest of a frame from a client that died while
+writing it, and after a bad `len` it cannot tell where the next frame starts. Options:
+1. A short deadline for the rest of a frame once its header arrived; on any broken frame, drain everything
+   that is waiting in the FIFO. The clients whose requests were dropped time out and exit 3.
+2. The same deadline, then recreate the main FIFO at the same path.
+3. Accept the risk and document it.
 
 ### M2: Data structures (parallel with M1)
+
+Issues: #42 `feat/client-hashmap`, #45 `feat/prefix-index`.
 
 Goal: the two structures the subject grades separately, finished and tested before anything uses them.
 
@@ -91,6 +144,8 @@ mixed prefixes end to end; hashmap: collisions, growth, erase, re-insert. ASan c
 
 ### M3: Produce
 
+Issues: #46 `feat/topic-thread`, #50 `feat/producer`, `feat/server-produce-handlers` (new, split from #47).
+
 Goal: messages reach the server and are stored in order.
 
 - Topic storage and **one thread per topic** that assigns offsets (VI.7).
@@ -104,6 +159,9 @@ Exit criteria:
 - CI: the thread sanitizer job is added and green.
 
 ### M4: Subscribe, deliver, commit, info
+
+Issues: #18 `feat/subscriber-registry`, #51 `feat/consumer`, `feat/server-subscribe-handlers`
+(new, split from #47), `feat/client-info` (new, split from #49).
 
 Goal: the full example from subject VIII.3 works byte for byte.
 
@@ -120,6 +178,8 @@ Exit criteria (e2e):
 
 ### M5: Shutdown and robustness
 
+Issues: `feat/shutdown-consumers` (new, split from #48).
+
 Goal: nothing hangs and nothing is left behind.
 
 - Server SIGINT/SIGTERM: `SHUTDOWN` to every consumer, wait up to 5 s for `DISCONNECT`, remove all IPC files.
@@ -133,6 +193,8 @@ Exit criteria:
 - Manual checklist: `ft_fish` and `ft_aquarium` (subject VIII.6) run against our server for a minute.
 
 ### M6: Defense readiness
+
+Issues: #52 `docs/readme`.
 
 - README with every required section (subject IX): italic first line with both logins, Description,
   Instructions, Resources with AI usage, Architecture, IPC Choice, Data Structures, Testing.
