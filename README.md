@@ -20,12 +20,13 @@ make clean  # removes the build directory and the binaries
 ### Linux without GCC 16 or sudo (campus machines)
 
 ```sh
-make toolchain   # once: GCC 16, CMake 4.4.3 and Ninja into ~/.treenity-toolchain
+make toolchain   # once: GCC 16, CMake 4.4.3 and Ninja
 make && make test
 ```
 
 `make toolchain` installs the tools from conda-forge with micromamba, so it needs no sudo.
-When that directory exists, the Makefile puts its tools first in `PATH` on its own; no shell
-setup is needed. Pass `TOOLCHAIN=<dir>` to both commands to install it elsewhere, and remove
-the directory to uninstall it. If a build was configured with other tools before, run
-`make clean` first.
+They go to `~/sgoinfre/treenity-toolchain` when `~/sgoinfre` exists (the campus home is
+small), otherwise to `~/.treenity-toolchain`. Once installed, the Makefile puts them first
+in `PATH` on its own; no shell setup is needed. Pass `TOOLCHAIN=<dir>` to both commands to
+install it elsewhere, and remove the directory to uninstall it. If a build was configured
+with other tools before, run `make clean` first.
