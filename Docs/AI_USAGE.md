@@ -1,0 +1,9 @@
+# AI usage log
+
+The README must describe how AI was used, "specifying for which tasks and which parts of the project"
+(subject, chapter IX). Add a line when a PR with notable AI help merges; the README section is written from this.
+
+| Date | PR / area | Tool | What AI did | What we did |
+|---|---|---|---|---|
+| 2026-12 | M0: protocol modules, build, CI | _fill in_ | _fill in_ | _fill in_ |
+| 2026-12-13 | `Docs/` plan and process | Claude Code | drafted the plan, roles and decision records | agreed the milestones and the role split |
