@@ -56,6 +56,11 @@ test: $(BUILD_DIR)/build.ninja
 	cmake --build $(BUILD_DIR) --target unit_tests
 	ctest --test-dir $(BUILD_DIR) -j --output-on-failure --no-tests=error
 
+# Runs ./server and ./client the way the evaluator does and checks stdout, exit codes and the
+# files left in /tmp (tests/e2e/README.md).
+e2e: all
+	tests/e2e/run.sh
+
 clean:
 	rm -rf $(BUILD_DIR) server client
 
@@ -74,4 +79,4 @@ toolchain:
 gitinette:
 	./gitinette --evaluation
 
-.PHONY: all test clean re toolchain gitinette
+.PHONY: all test e2e clean re toolchain gitinette
