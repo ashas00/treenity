@@ -34,3 +34,20 @@ jobs:
 
       - name: Run unit tests (ASan + UBSan)
         run: make test
+
+  campus:
+    name: Build with make toolchain (Ubuntu 22.04)
+    # The campus runs Ubuntu 22.04 without GCC 16 and without sudo:
+    # install the toolchain into the home directory the same way.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install GCC 16, CMake and Ninja into the home directory
+        run: make toolchain
+
+      - name: Build server and client
+        run: make
+
+      - name: Run unit tests (ASan + UBSan)
+        run: make test
