@@ -39,6 +39,16 @@ Breaking change: add `!` → `feat(api)!: rename tree node fields`.
 **Keep the message honest to the diff** — one logical change per commit.
 If the summary needs "and", consider splitting it.
 
+**No AI co-authors.** Commits are authored by us only: no `Co-authored-by` line naming an
+AI tool (it links the commit to the tool's GitHub account and lists it among the
+contributors). How AI was used goes in the README. CI fails a PR with a Claude co-author.
+To keep Claude Code from adding it, put this in `~/.claude/settings.json`:
+
+```json
+"includeCoAuthoredBy": false,
+"attribution": { "commit": "", "pr": "" }
+```
+
 ## Branch names
 
 ```
@@ -77,7 +87,8 @@ Reword the last commit:
 git commit --amend -m "chore: add .gitignore"
 ```
 
-Reword older commits (opens an editor; change `pick` → `reword`):
+Reword older commits, e.g. to drop a `Co-authored-by` line (opens an editor;
+change `pick` → `reword`):
 
 ```bash
 git rebase -i --root
