@@ -43,7 +43,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install GCC 16, CMake and Ninja into the home directory
+      # Campus homes have ~/sgoinfre, where the Makefile then installs the toolchain.
+      - name: Create ~/sgoinfre as on campus
+        run: mkdir ~/sgoinfre
+
+      - name: Install GCC 16, CMake and Ninja into ~/sgoinfre
         run: make toolchain
 
       - name: Build server and client
