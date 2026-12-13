@@ -50,9 +50,11 @@ $(BUILD_DIR)/build.ninja:
 	    -DCMAKE_CXX_FLAGS="$(SANITIZERS)" \
 	    $(COMPILER_FLAGS)
 
+# Each test runs in its own process, so they run in parallel (-j: one per core).
+# A test that touches files must work in its own temporary directory.
 test: $(BUILD_DIR)/build.ninja
 	cmake --build $(BUILD_DIR) --target unit_tests
-	ctest --test-dir $(BUILD_DIR) --output-on-failure --no-tests=error
+	ctest --test-dir $(BUILD_DIR) -j --output-on-failure --no-tests=error
 
 clean:
 	rm -rf $(BUILD_DIR) server client
