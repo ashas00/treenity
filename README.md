@@ -13,6 +13,7 @@ The Makefile picks the compiler from the OS, so the same commands work on both:
 ```sh
 make        # builds ./server and ./client (Debug, ASan + UBSan)
 make test   # builds and runs the unit tests
+make e2e    # builds, then runs ./server and ./client in end-to-end scenarios (tests/e2e/)
 make re     # full rebuild
 make clean  # removes the build directory and the binaries
 ```
