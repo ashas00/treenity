@@ -1,6 +1,9 @@
 BUILD_DIR  := build
 BUILD_TYPE := Debug
 SANITIZERS := -fsanitize=address,undefined
+TOOLCHAIN  ?= $(HOME)/.treenity-toolchain
+# The `import std` UUID in CMakeLists.txt belongs to this CMake version.
+TOOLCHAIN_CMAKE := 4.4.3
 
 # The compiler is picked from the OS, so the same commands work everywhere:
 #   macOS -> Homebrew LLVM clang (Apple clang cannot `import std`)
@@ -17,8 +20,15 @@ ifeq ($(shell uname -s),Darwin)
         -DCMAKE_OSX_SYSROOT="$(shell xcrun --sdk macosx --show-sdk-path)" \
         -DCMAKE_EXE_LINKER_FLAGS="-L$(LLVM)/lib/c++ -Wl,-rpath,$(LLVM)/lib/c++"
 else
+    # GCC 16, CMake and Ninja from `make toolchain`, for machines that lack them and give
+    # no sudo (the campus). When installed, they come first in PATH, and binaries load
+    # the libstdc++ they were built against instead of the older system one.
+    ifneq ($(wildcard $(TOOLCHAIN)/env/bin/g++),)
+        export PATH := $(TOOLCHAIN)/env/bin:$(PATH)
+        COMPILER_FLAGS = -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath,$(TOOLCHAIN)/env/lib"
+    endif
     GCC_CXX ?= g++
-    COMPILER_FLAGS = -DCMAKE_CXX_COMPILER=$(GCC_CXX)
+    COMPILER_FLAGS += -DCMAKE_CXX_COMPILER=$(GCC_CXX)
 endif
 
 all: $(BUILD_DIR)/build.ninja
@@ -43,8 +53,16 @@ clean:
 re: clean
 	$(MAKE) all
 
+# Linux only: installs GCC 16, CMake and Ninja from conda-forge into $(TOOLCHAIN) with
+# micromamba (conda as a single binary), so no sudo is needed.
+toolchain:
+	mkdir -p $(TOOLCHAIN)
+	curl -fsSL https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C $(TOOLCHAIN) bin/micromamba
+	$(TOOLCHAIN)/bin/micromamba create --yes --root-prefix $(TOOLCHAIN) --prefix $(TOOLCHAIN)/env \
+	    --channel conda-forge gxx=16 cmake=$(TOOLCHAIN_CMAKE) ninja
+
 # Check commit messages and branch names against the project conventions (see COMMITS.md)
 gitinette:
 	./gitinette --evaluation
 
-.PHONY: all test clean re gitinette
+.PHONY: all test clean re toolchain gitinette
