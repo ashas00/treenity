@@ -45,3 +45,16 @@ jobs:
             echo "::error::Branch contains merge commits. Bring main in with rebase, not merge"
             exit 1
           fi
+
+      # Commits are authored by us only (see COMMITS.md). An AI co-author trailer
+      # links the commit to an AI account and lists it among the contributors.
+      - name: Check that commits have no AI co-author
+        if: github.event_name == 'pull_request'
+        run: |
+          bad=$(git log --format='%h %s%x09%(trailers:key=Co-authored-by,valueonly,separator=; )' origin/main..HEAD \
+            | awk -F'\t' 'tolower($2) ~ /anthropic|claude/ { print $1 }')
+          if [[ -n "$bad" ]]; then
+            echo "::error::Remove the AI Co-authored-by line from these commits (see COMMITS.md):"
+            echo "$bad"
+            exit 1
+          fi
