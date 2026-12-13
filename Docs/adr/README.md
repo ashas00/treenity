@@ -1,0 +1,18 @@
+# Decision records
+
+One short file per design choice we would have to defend at the evaluation, or that the other
+person needs in order to understand the code. Wire-format details belong in `PROTOCOL.md` instead.
+
+- Name: `NNNN-short-title.md`, numbered in order. Copy `0000-template.md`.
+- Status: `proposed` → `accepted`, or later `superseded by NNNN`. Never rewrite an accepted record:
+  write a new one that supersedes it.
+- A record is merged in its own `docs/` PR, or in the PR whose code it explains.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-named-pipes-for-ipc.md) | Named pipes (FIFOs) for IPC | accepted |
+| [0002](0002-lock-file-for-main-fifo-writes.md) | Lock file around writes to the main FIFO | accepted |
+| [0003](0003-cpp23-modules-and-toolchain.md) | C++23 modules with `import std` | accepted |
+
+Still to write when the code is made: the client hashmap (M2), the prefix index (M2),
+the topic threading and locking model (M3), how consumers are woken up on shutdown (M5).
