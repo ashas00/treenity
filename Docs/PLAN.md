@@ -119,6 +119,8 @@ M1 is closed when all of this is green in CI on Linux and macOS; then tag `main`
 
 #### Open decision: broken frames on the main FIFO (ADR 0004)
 
+Proposed in `Docs/adr/0004-broken-frames-on-the-main-fifo.md` (#82): option 1, draining under the lock.
+
 The server opens the main FIFO for reading and writing, so it never sees EOF. Today `read_frame`
 (`src/common/fifo.cppm`) therefore waits forever for the rest of a frame from a client that died while
 writing it, and after a bad `len` it cannot tell where the next frame starts. Options:

@@ -40,6 +40,9 @@ Every message on every channel is one frame:
   (repeating `write()` after a partial one), and releases the lock before waiting for the reply.
   Frames from many clients never interleave on the main FIFO on either system.
 - The server is the only writer of reply and consumer FIFOs, so they need no lock.
+- A broken frame on the main FIFO (ADR 0004): once the first byte of a frame has arrived, the rest
+  must arrive within 100 ms, and `len` must be in range. Otherwise the server sends no reply, discards
+  what is waiting in the main FIFO until it holds the lock on `<ipc>@lock`, and goes on with the next frame.
 
 Field types used below:
 
