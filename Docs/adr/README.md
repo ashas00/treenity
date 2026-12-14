@@ -13,7 +13,8 @@ person needs in order to understand the code. Wire-format details belong in `PRO
 | [0001](0001-named-pipes-for-ipc.md) | Named pipes (FIFOs) for IPC | accepted |
 | [0002](0002-lock-file-for-main-fifo-writes.md) | Lock file around writes to the main FIFO | accepted |
 | [0003](0003-cpp23-modules-and-toolchain.md) | C++23 modules with `import std` | accepted |
+| [0004](0004-broken-frames-on-the-main-fifo.md) | Broken frames on the main FIFO: deadline, then drain | proposed |
 
-Still to write when the code is made: 0004 broken frames on the main FIFO (M1),
+Still to write when the code is made:
 0005 the server threading and locking model (end of M1, before M3), the client hashmap (M2),
 the prefix index (M2), how consumers are woken up on shutdown (M5).
