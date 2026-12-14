@@ -42,6 +42,24 @@ Scenarios must run on macOS too: bash 3.2, and no `timeout`, `/proc` or GNU-only
 A scenario for behaviour that is not merged yet goes into `expected_failures` with the issue that
 will make it pass. That issue's PR removes the line; until it does, `run.sh` reports `XPASS` and fails.
 
+## Stubs and `make demo`
+
+Until a command is implemented, `./client` and `./server` are stubs (#79): they say on stderr what
+is missing and which issues will add it, and exit 70. Exit 70 is not one of the subject's codes 0–3,
+so no scenario can pass against a stub. `unimplemented_commands` checks every stub.
+
+```sh
+make demo      # walks the subject's example (VIII.3): ✓ done, TODO not implemented yet, ✗ broken
+./client       # lists the commands that are still stubs
+```
+
+A PR that implements a command or a server step, in the same change:
+- removes its entry from the stub (`src/client/main.cpp` or `src/server/main.cpp`),
+- removes its check from `scenarios/unimplemented_commands.sh` (deleted with the last stub),
+- removes the scenarios it makes pass from `expected_failures`.
+
+`make demo` never fails: it is for seeing progress. `make e2e` is what checks the output exactly.
+
 ## Time limits
 
 | Variable | Default | What |

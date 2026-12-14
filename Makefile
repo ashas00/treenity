@@ -61,6 +61,10 @@ test: $(BUILD_DIR)/build.ninja
 e2e: all
 	tests/e2e/run.sh
 
+# Walks the subject's example (VIII.3) and shows each step as done, TODO or broken; never fails.
+demo: all
+	scripts/demo.sh
+
 clean:
 	rm -rf $(BUILD_DIR) server client
 
@@ -79,4 +83,4 @@ toolchain:
 gitinette:
 	./gitinette --evaluation
 
-.PHONY: all test e2e clean re toolchain gitinette
+.PHONY: all test e2e demo clean re toolchain gitinette
