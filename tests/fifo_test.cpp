@@ -193,3 +193,39 @@ TEST_F(FifoTest, WriteWithoutReaderReportsBrokenPipe) {
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error(), std::errc::broken_pipe);
 }
+
+TEST_F(FifoTest, PartialFrameTimesOut) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    // Opened like the server's main FIFO: blocking, and never at end of stream.
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+    // len promises 16 bytes after it; only the type comes, then nothing.
+    ASSERT_TRUE(writer->write_frame(bytes_of({0x10, 0x00, 0x00, 0x00, 0x01})));
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto received = reader->read_frame(100ms);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_FALSE(received);
+    EXPECT_EQ(received.error(), std::errc::timed_out);
+    EXPECT_GE(elapsed, 100ms);
+    EXPECT_LT(elapsed, 1s);
+}
+
+TEST_F(FifoTest, WholeFrameWithinDeadlineIsRead) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+    const auto frame = bytes_of({0x01, 0x00, 0x00, 0x00, 0x01});
+    ASSERT_TRUE(writer->write_frame(frame));
+
+    const auto received = reader->read_frame(100ms);
+    ASSERT_TRUE(received);
+    ASSERT_TRUE(*received);
+    EXPECT_EQ(**received, frame);
+}
