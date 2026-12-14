@@ -18,6 +18,10 @@ export inline constexpr std::size_t kMaxNameLength = 32;
 export inline constexpr std::chrono::seconds kReplyTimeout{2};
 export inline constexpr std::chrono::seconds kShutdownGrace{5};
 
+// How long the rest of a frame may take once it has started to arrive,
+// PROTOCOL.md section 2 and ADR 0004
+export inline constexpr std::chrono::milliseconds kFrameRestTimeout{100};
+
 // Channel paths, PROTOCOL.md section 1
 export inline constexpr std::string_view kReplySuffix = "@reply.";
 export inline constexpr std::string_view kConsumerSeparator = ".";
