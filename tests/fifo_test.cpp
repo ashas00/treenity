@@ -229,3 +229,28 @@ TEST_F(FifoTest, WholeFrameWithinDeadlineIsRead) {
     ASSERT_TRUE(*received);
     EXPECT_EQ(**received, frame);
 }
+
+TEST_F(FifoTest, ReadWithoutTimeoutWaitsForLateFrame) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+    const auto frame = bytes_of({0x01, 0x00, 0x00, 0x00, 0x01});
+
+    // Without a timeout, read_frame() must wait however long the frame takes, as the client does
+    // for its reply. A deadline left on by mistake would fail at once with timed_out.
+    std::expected<void, std::error_code> written;
+    std::jthread late_writer{[&] {
+        std::this_thread::sleep_for(200ms);
+        written = writer->write_frame(frame);
+    }};
+
+    const auto received = reader->read_frame();
+    late_writer.join();
+    ASSERT_TRUE(written);
+    ASSERT_TRUE(received);
+    ASSERT_TRUE(*received);
+    EXPECT_EQ(**received, frame);
+}
