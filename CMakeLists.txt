@@ -28,6 +28,7 @@ target_sources(protocol PUBLIC FILE_SET CXX_MODULES FILES
     src/common/name_validation.cppm
     src/common/protocol_constants.cppm
     src/common/protocol_types.cppm
+    src/common/reply_messages.cppm
     src/common/request_lock.cppm
 )
 target_link_libraries(protocol PRIVATE warnings)
@@ -64,6 +65,7 @@ add_executable(protocol_tests EXCLUDE_FROM_ALL
     tests/name_validation_test.cpp
     tests/protocol_constants_test.cpp
     tests/protocol_types_test.cpp
+    tests/reply_messages_test.cpp
     tests/request_lock_test.cpp
 )
 target_link_libraries(protocol_tests PRIVATE protocol warnings GTest::gtest_main)
