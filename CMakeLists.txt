@@ -25,6 +25,7 @@ target_sources(protocol PUBLIC FILE_SET CXX_MODULES FILES
     src/common/fifo.cppm
     src/common/frame_codec.cppm
     src/common/ipc_paths.cppm
+    src/common/message_codec.cppm
     src/common/name_validation.cppm
     src/common/protocol_constants.cppm
     src/common/protocol_types.cppm
@@ -63,6 +64,7 @@ add_executable(protocol_tests EXCLUDE_FROM_ALL
     tests/fifo_test.cpp
     tests/frame_codec_test.cpp
     tests/ipc_paths_test.cpp
+    tests/message_codec_test.cpp
     tests/name_validation_test.cpp
     tests/protocol_constants_test.cpp
     tests/protocol_types_test.cpp
