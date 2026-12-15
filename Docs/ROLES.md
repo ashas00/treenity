@@ -28,6 +28,8 @@ the client prints). Server and client then meet only at `PROTOCOL.md`, which alr
 3. Open design questions → decide now, or one of us writes an ADR draft by a set date.
 4. One walkthrough: the author explains one merged module to the other for five minutes.
 
+Between syncs, each of us picks the next task as in `Docs/ROUTINE.md`.
+
 ## Pull requests
 
 - **Author:** links the issue, keeps the PR small, writes in the PR how to verify it (which test or scenario),
