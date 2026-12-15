@@ -15,9 +15,9 @@ person needs in order to understand the code. Wire-format details belong in `PRO
 | [0003](0003-cpp23-modules-and-toolchain.md) | C++23 modules with `import std` | accepted |
 | [0004](0004-broken-frames-on-the-main-fifo.md) | Broken frames on the main FIFO: deadline, then drain | accepted |
 | [0005](0005-big-tasks-as-chains-of-small-prs.md) | Big tasks as chains of small PRs | proposed |
+| [0006](0006-server-threading-model.md) | Server threading model: one owner per state, a queue per topic | proposed |
 | [0007](0007-trie-for-the-prefix-index.md) | A trie for the prefix index | proposed |
 | [0008](0008-separate-chaining-for-the-client-hashmap.md) | Separate chaining for the client hashmap | proposed |
 
 Still to write when the code is made:
-0006 the server threading and locking model (end of M1, before M3), how consumers are woken up
-on shutdown (M5).
+how consumers are woken up on shutdown (M5).
