@@ -84,7 +84,7 @@ M1 needs nothing from the subscriber, topic-thread or data-structure work, so it
 | #47 `feat/server-loop` (**narrowed**) | startup, request loop, `CREATE`, `LIST`, `BAD_REQUEST` | #14, #43 |
 | #48 `feat/server-shutdown` (**narrowed**) | SIGINT/SIGTERM: remove the main FIFO and the lock file, exit 0 | #47 |
 | #49 `feat/client-commands` (**narrowed**) | argument parser for every subcommand, `create`, `list` | parser: none; commands: #44 |
-| `feat/broken-frame-recovery` (new) | what the server does with a partial or malformed frame on the main FIFO | #47, ADR 0004 |
+| #69 `feat/broken-frame-recovery` | what the server does with a partial or malformed frame on the main FIFO | #47, ADR 0004 |
 | `ci/macos-build` (new) | build and run `make test` on macOS in CI | — |
 
 What moved out of the narrowed issues:
@@ -94,8 +94,8 @@ What moved out of the narrowed issues:
 - #18 `feat/subscriber-registry` is server state, not protocol → M4.
 
 Also in M1, with no issue of its own:
-- ADR 0004 for the broken-frame policy (below), before `feat/broken-frame-recovery`.
-- ADR 0005 for the server threading model (which thread owns which state, and which lock guards it),
+- ADR 0004 for the broken-frame policy (below), before `feat/broken-frame-recovery`. Accepted.
+- ADR 0006 for the server threading model (which thread owns which state, and which lock guards it),
   agreed at the end of M1, so that M3 adds topic threads without rewriting the loop.
 - Get `ft_fish` and `ft_aquarium` from the subject archive and note what they send and expect
   (topic names, `--raw`, prefixes), in case it changes M3 or M4.
@@ -117,17 +117,14 @@ Exit criteria (e2e):
 
 M1 is closed when all of this is green in CI on Linux and macOS; then tag `main` as `m1`.
 
-#### Open decision: broken frames on the main FIFO (ADR 0004)
+#### Decided: broken frames on the main FIFO (ADR 0004)
 
-Proposed in `Docs/adr/0004-broken-frames-on-the-main-fifo.md` (#82): option 1, draining under the lock.
+Accepted in `Docs/adr/0004-broken-frames-on-the-main-fifo.md`: a 100 ms deadline for the rest of a
+frame once it started to arrive, then drain the main FIFO under the lock. The clients whose requests
+were dropped time out and exit 3.
 
-The server opens the main FIFO for reading and writing, so it never sees EOF. Today `read_frame`
-(`src/common/fifo.cppm`) therefore waits forever for the rest of a frame from a client that died while
-writing it, and after a bad `len` it cannot tell where the next frame starts. Options:
-1. A short deadline for the rest of a frame once its header arrived; on any broken frame, drain everything
-   that is waiting in the FIFO. The clients whose requests were dropped time out and exit 3.
-2. The same deadline, then recreate the main FIFO at the same path.
-3. Accept the risk and document it.
+- Done (#85): `Fifo::read_frame` takes the deadline and fails with `std::errc::timed_out`.
+- Left in #69: the server side, draining under the lock, and the `killed_writer` e2e scenario.
 
 ### M2: Data structures (parallel with M1)
 
