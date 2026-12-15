@@ -6,7 +6,7 @@ import protocol_types;
 import reply_messages;
 import request_handlers;
 import request_messages;
-import topic_log;
+import topic;
 
 namespace {
 

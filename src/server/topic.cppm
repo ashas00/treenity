@@ -1,9 +1,10 @@
-// A topic and its own thread (subject VI.7). Who owns what is
+// A topic and its own thread (subject VI.7), and the registry of all topics. Who owns what is
 // ADR 0006: the main thread pushes commands, the topic's thread pops them and is the only one that
 // touches the topic's log.
 export module topic;
 
 import std;
+import protocol_types;
 import topic_log;
 
 // Not exported, so only this module sees them, but not in an anonymous namespace either: Topic
@@ -87,4 +88,44 @@ private:
     std::deque<TopicCommand> commands_;
     // Declared last, so it starts after every member it uses is built.
     std::thread thread_;
+};
+
+// All topics of the server, in creation order (LIST prints them in that order).
+// Not thread-safe: only the main thread uses it (ADR 0006).
+// Names are not checked here: the request handler answers BAD_REQUEST for an invalid one.
+export class TopicRegistry {
+public:
+    // Fails with TopicExists, which the handler sends back as ERR TOPIC_EXISTS.
+    [[nodiscard]] std::expected<Topic*, ErrorType> create(std::string_view name) {
+        if (find(name) != nullptr) {
+            return std::unexpected{ErrorType::TopicExists};
+        }
+        topics_.push_back(std::make_unique<Topic>(std::string{name}));
+        return topics_.back().get();
+    }
+
+    // nullptr if there is no such topic. A linear search: topics are few, and the subject grades
+    // other structures (the client hashmap and the prefix index, M2).
+    [[nodiscard]] Topic* find(std::string_view name) const {
+        for (const auto& topic : topics_) {
+            if (topic->name() == name) {
+                return topic.get();
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] std::vector<std::string> names() const {
+        std::vector<std::string> result;
+        result.reserve(topics_.size());
+        for (const auto& topic : topics_) {
+            result.push_back(topic->name());
+        }
+        return result;
+    }
+
+private:
+    // unique_ptr, not Topic itself: a Topic cannot move (its thread holds `this`), and the
+    // pointers that create() and find() return must stay valid when the vector grows.
+    std::vector<std::unique_ptr<Topic>> topics_;
 };
