@@ -27,6 +27,7 @@ the client prints). Server and client then meet only at `PROTOCOL.md`, which alr
 2. Is the current milestone on track? Do issues for the next one need writing (`Docs/PLAN.md`, rule 1)?
 3. Open design questions → decide now, or one of us writes an ADR draft by a set date.
 4. One walkthrough: the author explains one merged module to the other for five minutes.
+5. The risk list in `Docs/RISKS.md`: update each state, add new risks.
 
 Between syncs, each of us picks the next task as in `Docs/ROUTINE.md`.
 
