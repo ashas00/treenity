@@ -1,8 +1,7 @@
-// Topics and their messages, kept in memory (subject VI.4, VI.7, VIII.5).
+// The messages of a topic, kept in memory (subject VI.4, VIII.5).
 export module topic_log;
 
 import std;
-import protocol_types;
 
 // One message of a topic, as DELIVER sends it (PROTOCOL.md section 3).
 export struct Message {
@@ -12,7 +11,8 @@ export struct Message {
 };
 
 // The messages of one topic, append-only: offsets are 0, 1, 2, ... in append order and never
-// change. One thread appends while others read for delivery, so every access takes the mutex.
+// change. Every access takes the mutex, so the log stays safe whichever threads use it; under
+// ADR 0006 only its topic's thread does.
 export class TopicLog {
 public:
     explicit TopicLog(std::string name) : name_{std::move(name)} {}
@@ -49,45 +49,4 @@ private:
     // mutable: read() and size() are const but still lock.
     mutable std::mutex mutex_;
     std::vector<Message> messages_;
-};
-
-// All topics of the server, in creation order (LIST prints them in that order).
-// Not thread-safe: in M1 only the request loop uses it. Which threads may use it from M3 on is
-// for the threading model, ADR 0006.
-// Names are not checked here: the request handler answers BAD_REQUEST for an invalid one.
-export class TopicRegistry {
-public:
-    // Fails with TopicExists, which the handler sends back as ERR TOPIC_EXISTS.
-    [[nodiscard]] std::expected<TopicLog*, ErrorType> create(std::string_view name) {
-        if (find(name) != nullptr) {
-            return std::unexpected{ErrorType::TopicExists};
-        }
-        topics_.push_back(std::make_unique<TopicLog>(std::string{name}));
-        return topics_.back().get();
-    }
-
-    // nullptr if there is no such topic. A linear search: topics are few, and the subject grades
-    // other structures (the client hashmap and the prefix index, M2).
-    [[nodiscard]] TopicLog* find(std::string_view name) const {
-        for (const auto& topic : topics_) {
-            if (topic->name() == name) {
-                return topic.get();
-            }
-        }
-        return nullptr;
-    }
-
-    [[nodiscard]] std::vector<std::string> names() const {
-        std::vector<std::string> result;
-        result.reserve(topics_.size());
-        for (const auto& topic : topics_) {
-            result.push_back(topic->name());
-        }
-        return result;
-    }
-
-private:
-    // unique_ptr, not TopicLog itself: a TopicLog cannot move (std::mutex cannot), and the
-    // pointers that create() and find() return must stay valid when the vector grows.
-    std::vector<std::unique_ptr<TopicLog>> topics_;
 };

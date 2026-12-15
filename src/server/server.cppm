@@ -17,7 +17,7 @@ import reply_messages;
 import request_handlers;
 import request_messages;
 import request_lock;
-import topic_log;
+import topic;
 
 namespace {
 

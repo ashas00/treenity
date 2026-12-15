@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 import std;
-import protocol_types;
 import topic_log;
 
 namespace {
@@ -67,48 +66,4 @@ TEST(TopicLogTest, ConcurrentAppendsGiveUniqueOffsetsWithNoGaps) {
         ASSERT_EQ(all[i], i);
     }
     EXPECT_EQ(log.size(), kThreads * kAppendsPerThread);
-}
-
-TEST(TopicRegistryTest, CreatingAnExistingTopicFails) {
-    TopicRegistry registry;
-    ASSERT_TRUE(registry.create("orders").has_value());
-
-    const auto again = registry.create("orders");
-    ASSERT_FALSE(again.has_value());
-    EXPECT_EQ(again.error(), ErrorType::TopicExists);
-    EXPECT_EQ(registry.names().size(), 1u);
-}
-
-TEST(TopicRegistryTest, FindReturnsTheCreatedTopic) {
-    TopicRegistry registry;
-    const auto created = registry.create("orders");
-    ASSERT_TRUE(created.has_value());
-
-    EXPECT_EQ(registry.find("orders"), *created);
-    EXPECT_EQ(registry.find("missing"), nullptr);
-}
-
-// A pointer from create() must survive later creates, which grow the vector.
-TEST(TopicRegistryTest, TopicsStayInPlaceWhenMoreAreCreated) {
-    TopicRegistry registry;
-    TopicLog* first = *registry.create("first");
-    for (int i = 0; i < 100; ++i) {
-        (void)registry.create("topic" + std::to_string(i));
-    }
-    EXPECT_EQ(registry.find("first"), first);
-    EXPECT_EQ(first->name(), "first");
-}
-
-// Three names, not alphabetical: two could be in the right order by chance.
-TEST(TopicRegistryTest, NamesKeepCreationOrder) {
-    TopicRegistry registry;
-    (void)registry.create("user_events");
-    (void)registry.create("orders");
-    (void)registry.create("alpha");
-    EXPECT_EQ(registry.names(), (std::vector<std::string>{"user_events", "orders", "alpha"}));
-}
-
-TEST(TopicRegistryTest, NamesOfAnEmptyRegistryIsEmpty) {
-    const TopicRegistry registry;
-    EXPECT_TRUE(registry.names().empty());
 }
