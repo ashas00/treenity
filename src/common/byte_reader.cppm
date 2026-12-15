@@ -46,8 +46,10 @@ public:
     bool at_end() const { return remaining() == 0; }
 
 private:
-    template <std::unsigned_integral T>
+    template <typename T>
     std::optional<T> get_integer() {
+        // Fields are u8/u16/u32 (PROTOCOL.md section 3), and the shifts below assume unsigned.
+        static_assert(std::is_unsigned_v<T>, "get_integer takes an unsigned integer");
         if (remaining() < sizeof(T)) {
             return std::nullopt;
         }
@@ -58,7 +60,7 @@ private:
 
     // Shifts put each byte in place from the lowest one up, so the result is the same
     // whatever the byte order of the host.
-    template <std::unsigned_integral T>
+    template <typename T>
     T read_little_endian(std::size_t offset) const {
         T value = 0;
         for (std::size_t i = 0; i < sizeof(T); ++i) {

@@ -37,8 +37,10 @@ private:
     // buffer_ never exceeds kMaxFrameSize, so the subtraction cannot wrap around.
     bool has_room(std::size_t size) const { return size <= kMaxFrameSize - buffer_.size(); }
 
-    template <std::unsigned_integral T>
+    template <typename T>
     bool put_integer(T value) {
+        // Fields are u8/u16/u32 (PROTOCOL.md section 3), and the shifts below assume unsigned.
+        static_assert(std::is_unsigned_v<T>, "put_integer takes an unsigned integer");
         if (!has_room(sizeof(T))) {
             return false;
         }
@@ -48,7 +50,7 @@ private:
 
     // Shifts take bytes from the lowest one up, so the result is little-endian
     // whatever the byte order of the host.
-    template <std::unsigned_integral T>
+    template <typename T>
     void append_little_endian(T value) {
         for (std::size_t i = 0; i < sizeof(T); ++i) {
             buffer_.push_back(static_cast<std::byte>(value >> (8 * i)));
