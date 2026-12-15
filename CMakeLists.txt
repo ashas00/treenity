@@ -41,6 +41,7 @@ add_library(server_core)
 target_sources(server_core PUBLIC FILE_SET CXX_MODULES FILES
     src/server/hash_map.cppm
     src/server/prefix_index.cppm
+    src/server/request_handlers.cppm
     src/server/topic_log.cppm
 )
 target_link_libraries(server_core PUBLIC protocol PRIVATE warnings)
@@ -88,6 +89,7 @@ add_dependencies(unit_tests protocol_tests)
 add_executable(server_tests EXCLUDE_FROM_ALL
     tests/hash_map_test.cpp
     tests/prefix_index_test.cpp
+    tests/request_handlers_test.cpp
     tests/topic_log_test.cpp
 )
 target_link_libraries(server_tests PRIVATE server_core warnings GTest::gtest_main)
