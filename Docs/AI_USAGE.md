@@ -7,3 +7,4 @@ The README must describe how AI was used, "specifying for which tasks and which 
 |---|---|---|---|---|
 | 2026-12 | M0: protocol modules, build, CI | _fill in_ | _fill in_ | _fill in_ |
 | 2026-12-13 | `Docs/` plan and process | Claude Code | drafted the plan, roles and decision records | agreed the milestones and the role split |
+| 2026-12-15 | #45 prefix index (`prefix_index`, its tests, ADR 0007) | Claude Code | proposed the trie and its API, wrote the module, the tests and the ADR | agreed the design before coding |
