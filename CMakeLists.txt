@@ -44,6 +44,7 @@ target_sources(server_core PUBLIC FILE_SET CXX_MODULES FILES
     src/server/prefix_index.cppm
     src/server/request_handlers.cppm
     src/server/server.cppm
+    src/server/topic.cppm
     src/server/topic_log.cppm
 )
 target_link_libraries(server_core PUBLIC protocol PRIVATE warnings)
@@ -95,6 +96,7 @@ add_executable(server_tests EXCLUDE_FROM_ALL
     tests/request_handlers_test.cpp
     tests/server_test.cpp
     tests/topic_log_test.cpp
+    tests/topic_test.cpp
 )
 target_link_libraries(server_tests PRIVATE server_core warnings GTest::gtest_main)
 gtest_discover_tests(server_tests)
