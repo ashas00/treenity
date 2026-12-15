@@ -7,5 +7,4 @@ list_topics #47 #49
 no_server #44 #49
 parallel_clients #47 #49
 server_not_answering #44 #49
-server_stops_cleanly #48
 two_servers #47 #49
