@@ -70,3 +70,25 @@ TEST_F(RequestLockTest, SecondClientWaitsForRelease) {
     second_client.join();
     EXPECT_TRUE(second_acquired);
 }
+
+TEST_F(RequestLockTest, TryAcquireDoesNotWaitForAHeldLock) {
+    const auto file = LockFile::create(path_);
+    ASSERT_TRUE(file);
+    auto held = RequestLock::acquire(path_);
+    ASSERT_TRUE(held);
+
+    const auto busy = RequestLock::try_acquire(path_);
+    ASSERT_TRUE(busy);
+    EXPECT_FALSE(busy->has_value());
+
+    { const RequestLock released = std::move(*held); }
+    const auto free = RequestLock::try_acquire(path_);
+    ASSERT_TRUE(free);
+    EXPECT_TRUE(free->has_value());
+}
+
+TEST_F(RequestLockTest, TryAcquireFailsWithoutLockFile) {
+    const auto lock = RequestLock::try_acquire(path_);
+    ASSERT_FALSE(lock);
+    EXPECT_EQ(lock.error(), std::errc::no_such_file_or_directory);
+}
