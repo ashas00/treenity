@@ -89,11 +89,10 @@ public:
     std::expected<void, std::error_code> serve_one() {
         const auto frame = main_fifo_.read_frame(kFrameRestTimeout);
         if (!frame) {
-            // A broken frame (ADR 0004): its bytes so far are read and dropped. Draining what
-            // follows it under the lock is #69.
+            // A broken frame (ADR 0004): no reply, as its client_pid cannot be trusted.
             if (frame.error() == std::errc::timed_out || frame.error() == std::errc::bad_message) {
                 log_error("broken frame on the main FIFO", frame.error());
-                return {};
+                return drain_after_broken_frame();
             }
             return std::unexpected{frame.error()};
         }
@@ -119,6 +118,53 @@ public:
     }
 
 private:
+    // After a broken frame the server no longer knows where the next frame starts (ADR 0004).
+    // It throws away what is waiting until it holds the request lock: then no client is halfway
+    // through a frame, so once that last part is thrown away too, the stream starts at a frame
+    // boundary. The requests thrown away get no reply; their clients time out and exit 3.
+    //
+    // It never waits for the lock: a client blocked on a full main FIFO keeps the lock until the
+    // server reads, so it keeps reading while it tries. It gives up after kReplyTimeout, by when
+    // every client waiting for a reply has given up too, so that a client stuck while holding the
+    // lock does not keep the server from its stop check. If the stream is still out of step, the
+    // next read fails again and the drain starts over.
+    [[nodiscard]]
+    std::expected<void, std::error_code> drain_after_broken_frame() {
+        constexpr std::chrono::milliseconds kRetryInterval{10};
+        const auto give_up_at = std::chrono::steady_clock::now() + kReplyTimeout;
+        std::size_t discarded = 0;
+        while (std::chrono::steady_clock::now() < give_up_at) {
+            const auto dropped = main_fifo_.discard_waiting();
+            if (!dropped) {
+                return std::unexpected{dropped.error()};
+            }
+            discarded += *dropped;
+
+            const auto lock = RequestLock::try_acquire(lock_file_.path());
+            if (!lock) {
+                // Not the main FIFO failing, so the server keeps serving, as after any bad request.
+                log_error("cannot try the request lock", lock.error());
+                return {};
+            }
+            if (*lock) {
+                // Bytes written before we got the lock; the lock is released on return.
+                const auto last = main_fifo_.discard_waiting();
+                if (!last) {
+                    return std::unexpected{last.error()};
+                }
+                std::println(std::cerr, "server: dropped {} bytes after the broken frame",
+                             discarded + *last);
+                return {};
+            }
+            // A client holds the lock: wait for its bytes, or a moment, then try again.
+            if (const auto readable = main_fifo_.wait_readable(kRetryInterval); !readable) {
+                return std::unexpected{readable.error()};
+            }
+        }
+        std::println(std::cerr, "server: the request lock stayed busy, dropped {} bytes", discarded);
+        return {};
+    }
+
     Server(std::string ipc, FifoNode main_node, LockFile lock_file, Fifo main_fifo)
         : ipc_{std::move(ipc)},
           main_node_{std::move(main_node)},

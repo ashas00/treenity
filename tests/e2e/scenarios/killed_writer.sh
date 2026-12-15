@@ -1,5 +1,5 @@
 # A client that dies halfway through writing a request does not stop the server from answering
-# the next client (Docs/PLAN.md, "Open decision: broken frames"; issue #69).
+# the next client (ADR 0004; issue #69). The server side is done; it waits for the client (#44, #49).
 . "$(dirname "$0")/../lib.sh"
 
 start_server

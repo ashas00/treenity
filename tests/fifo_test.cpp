@@ -254,3 +254,25 @@ TEST_F(FifoTest, ReadWithoutTimeoutWaitsForLateFrame) {
     ASSERT_TRUE(*received);
     EXPECT_EQ(**received, frame);
 }
+
+// The server's main FIFO is blocking (O_RDWR); discarding must still return once it is empty.
+TEST_F(FifoTest, DiscardWaitingEmptiesTheFifoWithoutBlocking) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+
+    const std::vector<std::byte> junk(5000, std::byte{0xff});
+    ASSERT_TRUE(writer->write_frame(std::span{junk}.first(kMaxFrameSize)));
+    ASSERT_TRUE(writer->write_frame(std::span{junk}.subspan(kMaxFrameSize)));
+
+    const auto discarded = reader->discard_waiting();
+    ASSERT_TRUE(discarded);
+    EXPECT_EQ(*discarded, junk.size());
+
+    const auto nothing = reader->discard_waiting();
+    ASSERT_TRUE(nothing);
+    EXPECT_EQ(*nothing, 0u);
+}

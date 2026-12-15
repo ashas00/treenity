@@ -78,6 +78,29 @@ public:
         return RequestLock{fd};
     }
 
+    // Takes the lock only if nobody holds it, without waiting: an empty optional means a client
+    // holds it. The server uses it after a broken frame (ADR 0004): while it holds the lock, no
+    // client is halfway through writing a frame. It must not wait, as a client blocked on a full
+    // main FIFO keeps the lock until the server reads.
+    [[nodiscard]]
+    static std::expected<std::optional<RequestLock>, std::error_code> try_acquire(const std::string& path) {
+        const int fd = ::open(path.c_str(), O_RDWR);
+        if (fd == -1) {
+            return last_error();
+        }
+        while (::flock(fd, LOCK_EX | LOCK_NB) == -1) {
+            if (errno != EINTR) {
+                const auto error = last_error();
+                ::close(fd);
+                if (error.error() == std::errc::operation_would_block) {
+                    return std::nullopt;
+                }
+                return error;
+            }
+        }
+        return RequestLock{fd};
+    }
+
     RequestLock(RequestLock&& other) noexcept : fd_{std::exchange(other.fd_, -1)} {}
 
     RequestLock& operator=(RequestLock other) noexcept {
