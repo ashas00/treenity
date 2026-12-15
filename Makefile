@@ -1,6 +1,9 @@
 BUILD_DIR  := build
 BUILD_TYPE := Debug
 SANITIZERS := -fsanitize=address,undefined
+# The subject (X.2) asks the Makefile to set the C++ standard in CXXFLAGS. CMake sets it too
+# (CMAKE_CXX_STANDARD in CMakeLists.txt), because `import std` needs it: keep the two equal.
+CXXFLAGS   := -std=c++23 $(SANITIZERS)
 
 # Where `make toolchain` installs. The campus home is small, so ~/sgoinfre wins when it exists.
 ifneq ($(wildcard $(HOME)/sgoinfre),)
@@ -42,12 +45,12 @@ all: $(BUILD_DIR)/build.ninja
 	cmake --build $(BUILD_DIR) --target server client
 	cp $(BUILD_DIR)/server $(BUILD_DIR)/client .
 
-# Sanitizer flags go to every target, the `std` module included: a module and its
-# users must be compiled with the same flags.
+# CXXFLAGS go to every target, the `std` module included: a module and its users must be
+# compiled with the same flags.
 $(BUILD_DIR)/build.ninja:
 	cmake -S . -B $(BUILD_DIR) -G Ninja \
 	    -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
-	    -DCMAKE_CXX_FLAGS="$(SANITIZERS)" \
+	    -DCMAKE_CXX_FLAGS="$(CXXFLAGS)" \
 	    $(COMPILER_FLAGS)
 
 # Each test runs in its own process, so they run in parallel (-j: one per core).
