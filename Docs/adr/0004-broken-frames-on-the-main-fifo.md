@@ -1,6 +1,6 @@
 # 0004: Broken frames on the main FIFO
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Deciders: Anton, Sasha
 

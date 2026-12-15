@@ -23,6 +23,10 @@ std::unexpected<std::error_code> bad_message() {
     return std::unexpected{std::make_error_code(std::errc::bad_message)};
 }
 
+std::unexpected<std::error_code> timed_out() {
+    return std::unexpected{std::make_error_code(std::errc::timed_out)};
+}
+
 // Waits until poll() reports one of the events, or the timeout runs out; without a timeout it
 // waits as long as it takes. Returns whether an event came.
 std::expected<bool, std::error_code> wait_for(
@@ -144,10 +148,22 @@ public:
     // when every writer has closed the FIFO between two frames: a consumer that sees it without
     // SHUTDOWN knows the server died. Fails with std::errc::bad_message if len is out of range or
     // the stream ends inside a frame.
+    // With rest_timeout, fails with std::errc::timed_out if a frame that has started
+    // does not finish within it.
     [[nodiscard]]
-    std::expected<std::optional<std::vector<std::byte>>, std::error_code> read_frame() {
+    std::expected<std::optional<std::vector<std::byte>>, std::error_code> read_frame(
+        std::optional<std::chrono::milliseconds> rest_timeout = std::nullopt) {
+        std::optional<std::chrono::steady_clock::time_point> deadline;
+        if (rest_timeout) {
+            // Waiting for a frame to start has no limit: an idle server just waits.
+            if (const auto waited = wait_for(fd_, POLLIN); !waited) {
+                return std::unexpected{waited.error()};
+            }
+            deadline = std::chrono::steady_clock::now() + *rest_timeout;
+        }
+
         std::array<std::byte, kLenFieldSize> len_field{};
-        const auto len_read = read_fully(len_field);
+        const auto len_read = read_fully(len_field, deadline);
         if (!len_read) {
             return std::unexpected{len_read.error()};
         }
@@ -166,7 +182,7 @@ public:
 
         std::vector<std::byte> frame(kLenFieldSize + len);
         std::ranges::copy(len_field, frame.begin());
-        const auto rest_read = read_fully(std::span{frame}.subspan(kLenFieldSize));
+        const auto rest_read = read_fully(std::span{frame}.subspan(kLenFieldSize), deadline);
         if (!rest_read) {
             return std::unexpected{rest_read.error()};
         }
@@ -188,15 +204,33 @@ private:
 
     // Fills the buffer, waiting for more data as needed. Returns how many bytes were read:
     // fewer than the buffer holds only if the stream ended.
-    std::expected<std::size_t, std::error_code> read_fully(std::span<std::byte> buffer) {
+    // With a deadline, fails with std::errc::timed_out if the buffer is not full by then.
+    std::expected<std::size_t, std::error_code> read_fully(
+        std::span<std::byte> buffer,
+        std::optional<std::chrono::steady_clock::time_point> deadline) {
         std::size_t filled = 0;
         while (filled < buffer.size()) {
+            if (deadline) {
+                const auto left = std::chrono::ceil<std::chrono::milliseconds>(
+                    *deadline - std::chrono::steady_clock::now());
+                const auto readable = wait_for(fd_, POLLIN, left);
+                if (!readable) {
+                    return std::unexpected{readable.error()};
+                }
+                if (!*readable) {
+                    return timed_out();
+                }
+            }
+
             const ssize_t got = ::read(fd_, buffer.data() + filled, buffer.size() - filled);
             if (got > 0) {
                 filled += static_cast<std::size_t>(got);
             } else if (got == 0) {
                 break;
             } else if (errno == EAGAIN) {
+                if (deadline) {
+                    continue;
+                }
                 if (const auto waited = wait_for(fd_, POLLIN); !waited) {
                     return std::unexpected{waited.error()};
                 }

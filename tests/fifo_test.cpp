@@ -193,3 +193,64 @@ TEST_F(FifoTest, WriteWithoutReaderReportsBrokenPipe) {
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error(), std::errc::broken_pipe);
 }
+
+TEST_F(FifoTest, PartialFrameTimesOut) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    // Opened like the server's main FIFO: blocking, and never at end of stream.
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+    // len promises 16 bytes after it; only the type comes, then nothing.
+    ASSERT_TRUE(writer->write_frame(bytes_of({0x10, 0x00, 0x00, 0x00, 0x01})));
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto received = reader->read_frame(100ms);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_FALSE(received);
+    EXPECT_EQ(received.error(), std::errc::timed_out);
+    EXPECT_GE(elapsed, 100ms);
+    EXPECT_LT(elapsed, 1s);
+}
+
+TEST_F(FifoTest, WholeFrameWithinDeadlineIsRead) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+    const auto frame = bytes_of({0x01, 0x00, 0x00, 0x00, 0x01});
+    ASSERT_TRUE(writer->write_frame(frame));
+
+    const auto received = reader->read_frame(100ms);
+    ASSERT_TRUE(received);
+    ASSERT_TRUE(*received);
+    EXPECT_EQ(**received, frame);
+}
+
+TEST_F(FifoTest, ReadWithoutTimeoutWaitsForLateFrame) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDWR);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY);
+    ASSERT_TRUE(writer);
+    const auto frame = bytes_of({0x01, 0x00, 0x00, 0x00, 0x01});
+
+    // Without a timeout, read_frame() must wait however long the frame takes, as the client does
+    // for its reply. A deadline left on by mistake would fail at once with timed_out.
+    std::expected<void, std::error_code> written;
+    std::jthread late_writer{[&] {
+        std::this_thread::sleep_for(200ms);
+        written = writer->write_frame(frame);
+    }};
+
+    const auto received = reader->read_frame();
+    late_writer.join();
+    ASSERT_TRUE(written);
+    ASSERT_TRUE(received);
+    ASSERT_TRUE(*received);
+    EXPECT_EQ(**received, frame);
+}
