@@ -169,49 +169,49 @@ template <typename Io, typename Message>
 void fields(Io& io, Message& m) {
     using T = std::remove_const_t<Message>;
     // Requests
-    if constexpr (std::same_as<T, CreateRequest> || std::same_as<T, ProduceOpenRequest>) {
+    if constexpr (std::is_same_v<T, CreateRequest> || std::is_same_v<T, ProduceOpenRequest>) {
         io.field(m.client_pid);
         io.field(m.topic);
-    } else if constexpr (std::same_as<T, ListRequest>) {
+    } else if constexpr (std::is_same_v<T, ListRequest>) {
         io.field(m.client_pid);
-    } else if constexpr (std::same_as<T, InfoRequest> || std::same_as<T, ReadyRequest>
-                         || std::same_as<T, DisconnectRequest>) {
+    } else if constexpr (std::is_same_v<T, InfoRequest> || std::is_same_v<T, ReadyRequest>
+                         || std::is_same_v<T, DisconnectRequest>) {
         io.field(m.client_pid);
         io.field(m.subscriber);
-    } else if constexpr (std::same_as<T, ProduceRequest>) {
+    } else if constexpr (std::is_same_v<T, ProduceRequest>) {
         io.field(m.client_pid);
         io.field(m.topic);
         io.field(m.key);
         io.field(m.value);
-    } else if constexpr (std::same_as<T, SubscribeRequest>) {
+    } else if constexpr (std::is_same_v<T, SubscribeRequest>) {
         io.field(m.client_pid);
         io.field(m.topic);
         io.field(m.subscriber);
         io.field(m.prefix);
         io.field(m.offset); // has_offset + offset
-    } else if constexpr (std::same_as<T, CommitRequest>) {
+    } else if constexpr (std::is_same_v<T, CommitRequest>) {
         io.field(m.client_pid);
         io.field(m.subscriber);
         io.field(m.next_offset);
     // Replies
-    } else if constexpr (std::same_as<T, OkReply>) {
-    } else if constexpr (std::same_as<T, ErrReply>) {
+    } else if constexpr (std::is_same_v<T, OkReply>) {
+    } else if constexpr (std::is_same_v<T, ErrReply>) {
         io.field(m.code);
         io.field(m.message);
-    } else if constexpr (std::same_as<T, TopicsReply>) {
+    } else if constexpr (std::is_same_v<T, TopicsReply>) {
         io.field(m.topics); // count + names
-    } else if constexpr (std::same_as<T, ClientInfoReply>) {
+    } else if constexpr (std::is_same_v<T, ClientInfoReply>) {
         io.field(m.subscriber);
         io.field(m.topic);
         io.field(m.offset);
         io.field(m.prefix);
         io.field(m.ipc);
     // Deliveries
-    } else if constexpr (std::same_as<T, DeliverMessage>) {
+    } else if constexpr (std::is_same_v<T, DeliverMessage>) {
         io.field(m.offset);
         io.field(m.key);
         io.field(m.value);
-    } else if constexpr (std::same_as<T, ShutdownMessage>) {
+    } else if constexpr (std::is_same_v<T, ShutdownMessage>) {
     } else {
         static_assert(false, "fields() has no entry for this message type");
     }
