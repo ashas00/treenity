@@ -42,7 +42,10 @@ Option 3.
 
 **The main thread** (the request loop) owns the topic registry and the client index. It handles
 every request, so `CREATE`, `LIST`, `INFO`, `COMMIT`, `DISCONNECT` and the checks of `PRODUCE` and
-`SUBSCRIBE` need no lock. It never touches a topic's log or consumers directly.
+`SUBSCRIBE` need no lock. It never touches a topic's log or consumers directly. It also keeps, in
+the client index, which names are attached right now and to which topic, from `READY`,
+`DISCONNECT` and the drops the topic threads report. It creates and removes the consumer FIFO
+files (`<ipc>.<name>`); topic threads only open and close descriptors.
 
 **Each topic thread** owns its topic's log, its `PrefixIndex` and its attached consumers with
 their FIFOs and next offsets. It is the only thread that assigns offsets, writes to consumer FIFOs
@@ -58,10 +61,27 @@ variable and pops. The commands are:
 - *attach* (name, opened FIFO, prefix, start offset), at `READY`: the thread first sends every
   matching message from the start offset to the end of the log, then adds the consumer for the
   live messages. Since the same thread appends and catches up, no message arrives in between:
-  each one is sent once, in offset order.
-- *detach* (name), at `DISCONNECT`: the thread closes the FIFO and forgets the consumer.
+  each one is sent once, in offset order. A consumer already attached under the same name is
+  dropped first (see "Re-subscribing a name" below).
+- *detach* (name), at `DISCONNECT`: the thread closes the FIFO and forgets the consumer. The main
+  thread removes the FIFO file.
 - *stop*, at shutdown (M5): the thread sends `SHUTDOWN` to its consumers, closes their FIFOs and
-  returns; the main thread joins it.
+  returns (see "Shutdown" below).
+
+**Each topic thread also has a drop queue back to the main thread**: a `std::deque` of names and
+a `std::mutex`. The topic thread pushes the name of every consumer it drops (a failed or late
+write, below); the main thread empties it once per turn of its loop, which runs at least every
+`kStopCheckInterval` (100 ms), and marks those names as no longer attached.
+
+**Writes to a consumer FIFO have a deadline.** The topic thread opens each consumer FIFO
+`O_WRONLY | O_NONBLOCK`, and `Fifo::write_frame` gets an optional deadline, as `read_frame` did for
+ADR 0004: `poll()` for `POLLOUT` with the time left before every `write()`. If a consumer has not
+made room within `kDeliverTimeout` (1 s), or the write fails with `EPIPE`, the thread drops it
+like a `DISCONNECT` and reports the name. So a consumer that stops reading costs its topic at most
+1 s per message and then is gone: it can neither stall the other consumers for good nor keep the
+thread from popping *stop*. A dropped consumer may get half a frame and then EOF; it exits 3,
+which is right for a consumer the server gave up on. `EPIPE` instead of a fatal signal relies on
+the server ignoring SIGPIPE, which `Server::start` does (`src/server/server.cppm`).
 
 The queue's mutex is held only to push or pop, never while a FIFO is written, and no thread ever
 holds two locks, so there is no lock order to keep and no deadlock.
@@ -70,13 +90,36 @@ holds two locks, so there is no lock order to keep and no deadlock.
 thread stores it in the client index, where `INFO` and a later `SUBSCRIBE` read it. The topic thread
 keeps its own "next offset to deliver" and does not wait for commits.
 
-**A dead consumer.** When a write fails with `EPIPE`, the topic thread drops that consumer and
-goes on with the others; it tells the main thread nothing. The main thread learns that the name is
-free when a new `SUBSCRIBE` uses it: the name is busy only while the PID that subscribed it is
-alive (`kill(pid, 0)`, PROTOCOL.md section 2).
+**A dead consumer.** When a write fails, the topic thread drops that consumer, goes on with the
+others and reports the name on its drop queue. A consumer that died while no message came is not
+noticed by its topic thread, so the busy check does not rely on it: at `SUBSCRIBE` a name is busy
+only while the PID that subscribed it is alive (`kill(pid, 0)`, PROTOCOL.md section 2).
+
+**Re-subscribing a name.** When `SUBSCRIBE` passes the busy check for a name the client index still
+marks as attached, its old process is dead but a topic thread may still hold it. The main thread
+then sends *detach* (name) to that topic, which may be a different topic than the new one, and
+removes the old FIFO file before `mkfifo`. *attach* also drops any consumer with the same name, so
+a topic thread never holds two consumers under one name.
+
+**Shutdown.** When the stop flag is set, the main thread:
+
+1. answers `ERR SHUTTING_DOWN` to every new `PRODUCE*` and `SUBSCRIBE` from then on;
+2. pushes *stop* to every topic queue; each topic thread sends `SHUTDOWN` to its consumers (with the
+   same deadline), closes their FIFOs, and returns;
+3. keeps serving the main FIFO, with `COMMIT` and `DISCONNECT`, and emptying the drop queues, until
+   no name is attached any more or `kShutdownGrace` (5 s) has passed;
+4. joins the topic threads, which have returned by then, and removes all IPC files.
+
+The deadline on writes is what bounds step 2: no topic thread can stay blocked on a consumer.
+
+**Where the threads live.** Each topic in the registry holds its `TopicLog`, its command queue, its
+drop queue and its thread, with the thread declared last. Members are destroyed in reverse order,
+so the thread is joined before the log and the queues it uses are destroyed.
 
 **Signals.** The SIGINT/SIGTERM handler only sets the stop flag (`stop_signal`); it may run on any
-thread, and only the main thread reads the flag (#48).
+thread, and only the main thread reads the flag (#48). The main thread does not depend on its own
+`read()` being interrupted: it waits at most `kStopCheckInterval` at a time and checks the flag in
+between, so it does not matter which thread the signal lands on.
 
 ## Consequences
 
@@ -84,9 +127,18 @@ thread, and only the main thread reads the flag (#48).
   without locks, as they are now. `TopicLog` keeps its mutex, though under this model only its
   topic thread uses it.
 - The README "Architecture" section is written from this record.
-- A consumer that does not read blocks its topic thread once its FIFO is full (64 KiB on Linux,
-  8 KiB measured on macOS), and with it the other consumers of that topic, not other topics or requests.
-  If that matters, a write deadline that drops such a consumer can be added later (M5).
+- A consumer that does not read holds up the other consumers of its topic for at most
+  `kDeliverTimeout` (1 s), once its FIFO is full (64 KiB on Linux, 8 KiB measured on macOS), and is
+  then dropped. Other topics and requests are never held up.
+- `Fifo::write_frame` gets an optional deadline, and `kDeliverTimeout` joins `protocol_constants`.
+- A PID reused by another process makes a dead consumer's name look busy until that process exits.
+  This is rare enough to accept.
 - `PRODUCE` is answered before the message has an offset; the producer does not need it.
-- To test: the thread sanitizer job from M3 on (`Docs/PLAN.md`); a topic-thread gtest that
-  attaches a consumer while messages are appended and checks offsets arrive in order, once each (#46).
+- To test:
+  - the thread sanitizer job from M3 on (`Docs/PLAN.md`);
+  - gtest: a topic thread that attaches a consumer while messages are appended delivers the offsets in
+    order, once each (#46);
+  - gtest: `write_frame` with a deadline fails with `std::errc::timed_out` on a full FIFO nobody reads;
+  - e2e: a consumer stopped with SIGSTOP is dropped, the other consumer of its topic keeps receiving,
+    and SIGINT to the server still exits within 5 s and leaves `/tmp` clean (#74);
+  - e2e: `kill -9` of a consumer, then `sub` with the same name, gets the deliveries (#72).
