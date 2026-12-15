@@ -28,3 +28,32 @@ jobs:
 
       - name: Run end-to-end tests
         run: make e2e
+
+  macos:
+    name: Build and tests (macOS)
+    # Built the way we build on our Macs (README): Homebrew LLVM, CMake and Ninja. macOS also
+    # differs from Linux where the code must be portable, e.g. PIPE_BUF is 512, not 4096.
+    runs-on: macos-latest
+    env:
+      # The runner image's Homebrew is recent enough; updating it first would add minutes.
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install LLVM, CMake and Ninja
+        run: brew install llvm cmake ninja
+
+      - name: Show the tool versions
+        run: |
+          "$(brew --prefix llvm)/bin/clang++" --version
+          cmake --version
+          ninja --version
+
+      - name: Build server and client
+        run: make
+
+      - name: Run unit tests (ASan + UBSan)
+        run: make test
+
+      - name: Run end-to-end tests
+        run: make e2e
