@@ -199,6 +199,32 @@ public:
         return wait_for(fd_, POLLIN, timeout);
     }
 
+    // Reads and throws away every byte that is waiting now, without waiting for more. Returns how
+    // many were thrown away. The server uses it after a broken frame (ADR 0004). poll() before
+    // each read() keeps it from blocking on the server's blocking main FIFO.
+    [[nodiscard]]
+    std::expected<std::size_t, std::error_code> discard_waiting() {
+        std::array<std::byte, kMaxFrameSize> buffer{};
+        std::size_t discarded = 0;
+        while (true) {
+            const auto readable = wait_for(fd_, POLLIN, std::chrono::milliseconds{0});
+            if (!readable) {
+                return std::unexpected{readable.error()};
+            }
+            if (!*readable) {
+                return discarded;
+            }
+            const ssize_t got = ::read(fd_, buffer.data(), buffer.size());
+            if (got > 0) {
+                discarded += static_cast<std::size_t>(got);
+            } else if (got == 0) {
+                return discarded; // every writer closed: nothing more can be waiting
+            } else if (errno != EINTR && errno != EAGAIN) {
+                return last_error();
+            }
+        }
+    }
+
 private:
     explicit Fifo(int fd) : fd_{fd} {}
 
