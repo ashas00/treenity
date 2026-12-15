@@ -45,7 +45,9 @@ every request, so `CREATE`, `LIST`, `INFO`, `COMMIT`, `DISCONNECT` and the check
 `SUBSCRIBE` need no lock. It never touches a topic's log or consumers directly. It also keeps, in
 the client index, which names are attached right now and to which topic, from `READY`,
 `DISCONNECT` and the drops the topic threads report. It creates and removes the consumer FIFO
-files (`<ipc>.<name>`); topic threads only open and close descriptors.
+files (`<ipc>.<name>`), and opens a consumer's FIFO at `READY` (PROTOCOL.md section 4,
+"Subscribe"), so it can answer `ERR` if that fails; the topic thread only writes to it and
+closes it.
 
 **Each topic thread** owns its topic's log, its `PrefixIndex` and its attached consumers with
 their FIFOs and next offsets. It is the only thread that assigns offsets, writes to consumer FIFOs
@@ -73,7 +75,7 @@ a `std::mutex`. The topic thread pushes the name of every consumer it drops (a f
 write, below); the main thread empties it once per turn of its loop, which runs at least every
 `kStopCheckInterval` (100 ms), and marks those names as no longer attached.
 
-**Writes to a consumer FIFO have a deadline.** The topic thread opens each consumer FIFO
+**Writes to a consumer FIFO have a deadline.** Each consumer FIFO is opened
 `O_WRONLY | O_NONBLOCK`, and `Fifo::write_frame` gets an optional deadline, as `read_frame` did for
 ADR 0004: `poll()` for `POLLOUT` with the time left before every `write()`. If a consumer has not
 made room within `kDeliverTimeout` (1 s), or the write fails with `EPIPE`, the thread drops it
