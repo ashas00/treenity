@@ -9,6 +9,7 @@ import ipc_paths;
 import message_codec;
 import protocol_types;
 import reply_messages;
+import request_lock;
 import request_messages;
 import server;
 
@@ -217,4 +218,45 @@ TEST_F(ServerTest, WaitForRequestTimesOutOrSeesTheNextFrame) {
     const auto waiting = server.wait_for_request(50ms);
     ASSERT_TRUE(waiting.has_value());
     EXPECT_TRUE(*waiting);
+}
+
+// Issue #69: len out of range, then the rest of that frame. Without the drain its bytes would be
+// read as the next frame; after it, a whole frame written later is read and answered.
+TEST_F(ServerTest, FrameAfterABadLenIsServedOnceDrained) {
+    Server server = start_server();
+    TestClient client = connect(4242);
+
+    const std::vector<std::byte> bad_len_and_rest(64, std::byte{0xff});
+    send_frame(bad_len_and_rest);
+    ASSERT_TRUE(server.serve_one().has_value());
+
+    send(ListRequest{.client_pid = client.pid});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(receive(client), Reply{TopicsReply{}});
+}
+
+// While a client holds the request lock, it may be halfway through a frame, so the server keeps
+// draining until it can take the lock itself (ADR 0004). What the client writes before it
+// releases the lock is dropped; the next frame is served.
+TEST_F(ServerTest, DrainWaitsForTheClientHoldingTheLock) {
+    Server server = start_server();
+    TestClient client = connect(4242);
+
+    auto held = RequestLock::acquire(lock_path(ipc_));
+    ASSERT_TRUE(held.has_value());
+    const std::vector<std::byte> bad_len(4, std::byte{0xff});
+    send_frame(bad_len);
+
+    std::expected<void, std::error_code> served;
+    std::jthread server_thread{[&] { served = server.serve_one(); }};
+    std::this_thread::sleep_for(100ms);
+    const std::vector<std::byte> late_junk(16, std::byte{0x01});
+    send_frame(late_junk);
+    { const RequestLock released = std::move(*held); }
+    server_thread.join();
+    ASSERT_TRUE(served.has_value());
+
+    send(ListRequest{.client_pid = client.pid});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(receive(client), Reply{TopicsReply{}});
 }
