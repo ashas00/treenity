@@ -44,6 +44,22 @@ protected:
         return {std::move(*reader), std::move(*writer)};
     }
 
+    // Fills the FIFO until a write would block, through an end of its own, and returns that end:
+    // the bytes stay in the FIFO while it is open. Closed by the test.
+    int fill_until_full() {
+        const int filler = ::open(path_.c_str(), O_WRONLY | O_NONBLOCK);
+        if (filler == -1) {
+            throw std::runtime_error{"cannot open the test FIFO"};
+        }
+        // Big writes first, then single bytes for the space a big one no longer fits in.
+        for (const std::size_t chunk : {kMaxFrameSize, std::size_t{1}}) {
+            const std::vector<char> bytes(chunk, 'x');
+            while (::write(filler, bytes.data(), bytes.size()) > 0) {
+            }
+        }
+        return filler;
+    }
+
     std::filesystem::path directory_;
     std::string path_;
 };
@@ -276,3 +292,73 @@ TEST_F(FifoTest, DiscardWaitingEmptiesTheFifoWithoutBlocking) {
     ASSERT_TRUE(nothing);
     EXPECT_EQ(*nothing, 0u);
 }
+
+// A consumer that stopped reading: the server gives up on it instead of waiting forever (ADR 0006).
+TEST_F(FifoTest, WriteToFullFifoTimesOut) {
+    ::signal(SIGPIPE, SIG_IGN);
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDONLY | O_NONBLOCK);
+    ASSERT_TRUE(reader);
+    // Opened as the server opens a consumer FIFO: a deadline needs a non-blocking end.
+    auto writer = Fifo::open(path_, O_WRONLY | O_NONBLOCK);
+    ASSERT_TRUE(writer);
+    const int filler = fill_until_full();
+    const auto frame = encode_frame(MessageType::Deliver, std::vector<std::byte>(kMaxPayloadSize));
+    ASSERT_TRUE(frame);
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto written = writer->write_frame(*frame, 100ms);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ::close(filler);
+    ASSERT_FALSE(written);
+    EXPECT_EQ(written.error(), std::errc::timed_out);
+    EXPECT_GE(elapsed, 100ms);
+    EXPECT_LT(elapsed, 1s);
+}
+
+TEST_F(FifoTest, FrameWithDeadlineIsWrittenWhole) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDONLY | O_NONBLOCK);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY | O_NONBLOCK);
+    ASSERT_TRUE(writer);
+    // Larger than PIPE_BUF on macOS, so it may go in several write() calls.
+    const auto frame = encode_frame(MessageType::Deliver, std::vector<std::byte>(kMaxPayloadSize));
+    ASSERT_TRUE(frame);
+
+    ASSERT_TRUE(writer->write_frame(*frame, 100ms));
+    const auto received = reader->read_frame();
+    ASSERT_TRUE(received);
+    ASSERT_TRUE(*received);
+    EXPECT_EQ(**received, *frame);
+}
+
+TEST_F(FifoTest, WriteWithoutTimeoutWaitsForRoom) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDONLY | O_NONBLOCK);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY | O_NONBLOCK);
+    ASSERT_TRUE(writer);
+    const int filler = fill_until_full();
+    const auto frame = encode_frame(MessageType::Deliver, std::vector<std::byte>(kMaxPayloadSize));
+    ASSERT_TRUE(frame);
+
+    // Without a timeout, write_frame() must wait until the reader makes room, as before.
+    // The reader's bytes are thrown away; only whether the write finishes is checked.
+    std::jthread late_reader{[&] {
+        std::this_thread::sleep_for(200ms);
+        (void)reader->discard_waiting();
+    }};
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto written = writer->write_frame(*frame);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    late_reader.join();
+    ::close(filler);
+    EXPECT_TRUE(written);
+    EXPECT_GE(elapsed, 200ms);
+}
+
