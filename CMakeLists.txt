@@ -35,6 +35,13 @@ target_sources(protocol PUBLIC FILE_SET CXX_MODULES FILES
 )
 target_link_libraries(protocol PRIVATE warnings)
 
+# Server-only modules, a library so the unit tests can link them too.
+add_library(server_core)
+target_sources(server_core PUBLIC FILE_SET CXX_MODULES FILES
+    src/server/topic_log.cppm
+)
+target_link_libraries(server_core PUBLIC protocol PRIVATE warnings)
+
 add_executable(server src/server/main.cpp)
 target_link_libraries(server PRIVATE warnings)
 
@@ -75,3 +82,7 @@ add_executable(protocol_tests EXCLUDE_FROM_ALL
 target_link_libraries(protocol_tests PRIVATE protocol warnings GTest::gtest_main)
 gtest_discover_tests(protocol_tests)
 add_dependencies(unit_tests protocol_tests)
+add_executable(server_tests EXCLUDE_FROM_ALL tests/topic_log_test.cpp)
+target_link_libraries(server_tests PRIVATE server_core warnings GTest::gtest_main)
+gtest_discover_tests(server_tests)
+add_dependencies(unit_tests server_tests)
