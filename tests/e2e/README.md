@@ -44,9 +44,9 @@ will make it pass. That issue's PR removes the line; until it does, `run.sh` rep
 
 ## Stubs and `make demo`
 
-Until a command is implemented, `./client` and `./server` are stubs (#79): they say on stderr what
-is missing and which issues will add it, and exit 70. Exit 70 is not one of the subject's codes 0–3,
-so no scenario can pass against a stub. `unimplemented_commands` checks every stub.
+Until a command is implemented, it is a stub in `./client` (#79; `./server` was one until #47): it
+says on stderr what is missing and which issues will add it, and exits 70. Exit 70 is not one of the
+subject's codes 0–3, so no scenario can pass against a stub. `unimplemented_commands` checks every stub.
 
 ```sh
 make demo      # walks the subject's example (VIII.3): ✓ done, TODO not implemented yet, ✗ broken
@@ -54,7 +54,7 @@ make demo      # walks the subject's example (VIII.3): ✓ done, TODO not implem
 ```
 
 A PR that implements a command or a server step, in the same change:
-- removes its entry from the stub (`src/client/main.cpp` or `src/server/main.cpp`),
+- removes its entry from the stub in `src/client/main.cpp`,
 - removes its check from `scenarios/unimplemented_commands.sh` (deleted with the last stub),
 - removes the scenarios it makes pass from `expected_failures`.
 

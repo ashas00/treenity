@@ -48,7 +48,7 @@ target_sources(server_core PUBLIC FILE_SET CXX_MODULES FILES
 target_link_libraries(server_core PUBLIC protocol PRIVATE warnings)
 
 add_executable(server src/server/main.cpp)
-target_link_libraries(server PRIVATE warnings)
+target_link_libraries(server PRIVATE server_core warnings)
 
 add_executable(client src/client/main.cpp)
 target_link_libraries(client PRIVATE warnings)
