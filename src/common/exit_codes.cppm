@@ -12,7 +12,7 @@ export enum class ExitCode : int {
 };
 
 // No `default`: -Wswitch flags a new ErrorType that is missing here.
-// TooLarge -> 1 or 2 is an open question in PROTOCOL.md section 6; update it once decided.
+// TooLarge -> 1: the message is invalid input, not a topic error (PROTOCOL.md section 6).
 export constexpr ExitCode exit_code_for(ErrorType error) {
     switch (error) {
     case ErrorType::TopicExists:
