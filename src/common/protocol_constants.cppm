@@ -22,6 +22,10 @@ export inline constexpr std::chrono::seconds kShutdownGrace{5};
 // PROTOCOL.md section 2 and ADR 0004
 export inline constexpr std::chrono::milliseconds kFrameRestTimeout{100};
 
+// How long the server waits for a consumer to make room for one delivery before it drops the
+// consumer, ADR 0006
+export inline constexpr std::chrono::seconds kDeliverTimeout{1};
+
 // Channel paths, PROTOCOL.md section 1
 export inline constexpr std::string_view kReplySuffix = "@reply.";
 export inline constexpr std::string_view kConsumerSeparator = ".";

@@ -20,6 +20,7 @@ TEST(ProtocolConstants, Limits) {
 TEST(ProtocolConstants, Timeouts) {
     EXPECT_EQ(kReplyTimeout, std::chrono::seconds{2});
     EXPECT_EQ(kShutdownGrace, std::chrono::seconds{5});
+    EXPECT_EQ(kDeliverTimeout, std::chrono::seconds{1});
 }
 
 TEST(ProtocolConstants, ChannelPaths) {

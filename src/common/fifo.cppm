@@ -124,18 +124,37 @@ public:
     // Writes one whole frame, repeating write() after a partial one: a write larger than PIPE_BUF
     // (512 bytes on macOS) may be split. Fails with std::errc::broken_pipe when no reader is left,
     // provided the process ignores SIGPIPE.
+    // With timeout, fails with std::errc::timed_out if the reader has not made room for the whole
+    // frame within it (ADR 0006: a consumer that stopped reading). It works only on an end opened
+    // O_NONBLOCK: a blocking write() waits in the kernel and never comes back to check. After a
+    // timeout part of the frame may already be in the FIFO, so the caller must close it: the
+    // reader then sees the stream end inside a frame.
     [[nodiscard]]
-    std::expected<void, std::error_code> write_frame(std::span<const std::byte> frame) {
+    std::expected<void, std::error_code> write_frame(
+        std::span<const std::byte> frame,
+        std::optional<std::chrono::milliseconds> timeout = std::nullopt) {
         if (frame.size() > kMaxFrameSize) {
             return std::unexpected{std::make_error_code(std::errc::message_size)};
         }
+        // One deadline for the whole frame, not one per write(): a reader that takes a byte now
+        // and then must not stretch the wait.
+        using Clock = std::chrono::steady_clock;
+        const auto deadline = Clock::now() + timeout.value_or(std::chrono::milliseconds{0});
         while (!frame.empty()) {
             const ssize_t written = ::write(fd_, frame.data(), frame.size());
             if (written > 0) {
                 frame = frame.subspan(static_cast<std::size_t>(written));
             } else if (errno == EAGAIN) {
-                if (const auto waited = wait_for(fd_, POLLOUT); !waited) {
+                std::optional<std::chrono::milliseconds> left;
+                if (timeout) {
+                    left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+                }
+                const auto waited = wait_for(fd_, POLLOUT, left);
+                if (!waited) {
                     return std::unexpected{waited.error()};
+                }
+                if (!*waited) {
+                    return timed_out();
                 }
             } else if (errno != EINTR) {
                 return last_error();
