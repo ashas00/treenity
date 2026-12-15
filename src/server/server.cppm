@@ -41,7 +41,7 @@ std::uint32_t sender_pid(const Request& request) {
 }  // namespace
 
 // Owns the main FIFO, the lock file and the topics. The files are removed when the Server is
-// destroyed (FifoNode, LockFile); on SIGINT/SIGTERM that is #48.
+// destroyed (FifoNode, LockFile).
 export class Server {
 public:
     // Creates the main FIFO and the lock file at ipc and opens the main FIFO.
@@ -75,6 +75,13 @@ public:
     }
 
     [[nodiscard]] const std::string& ipc() const { return ipc_; }
+
+    // Returns true once a request has started to arrive, false after timeout without one. Lets
+    // the loop check for a stop signal between waits instead of blocking in read().
+    [[nodiscard]]
+    std::expected<bool, std::error_code> wait_for_request(std::chrono::milliseconds timeout) {
+        return main_fifo_.wait_readable(timeout);
+    }
 
     // Waits for one request and answers it. A bad frame or a client that is gone is logged and
     // ends only this request; an error is returned only when the main FIFO itself fails.

@@ -204,3 +204,17 @@ TEST_F(ServerTest, BrokenFrameIsDroppedAndTheNextOneServed) {
     ASSERT_TRUE(server.serve_one().has_value());
     EXPECT_EQ(receive(client), Reply{TopicsReply{}});
 }
+
+// The loop waits in steps, so it can check for a stop signal in between (#48).
+TEST_F(ServerTest, WaitForRequestTimesOutOrSeesTheNextFrame) {
+    Server server = start_server();
+
+    const auto idle = server.wait_for_request(50ms);
+    ASSERT_TRUE(idle.has_value());
+    EXPECT_FALSE(*idle);
+
+    send(ListRequest{.client_pid = 4242});
+    const auto waiting = server.wait_for_request(50ms);
+    ASSERT_TRUE(waiting.has_value());
+    EXPECT_TRUE(*waiting);
+}
