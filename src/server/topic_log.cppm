@@ -50,3 +50,44 @@ private:
     mutable std::mutex mutex_;
     std::vector<Message> messages_;
 };
+
+// All topics of the server, in creation order (LIST prints them in that order).
+// Not thread-safe: in M1 only the request loop uses it. Which threads may use it from M3 on is
+// for the threading model, ADR 0006.
+// Names are not checked here: the request handler answers BAD_REQUEST for an invalid one.
+export class TopicRegistry {
+public:
+    // Fails with TopicExists, which the handler sends back as ERR TOPIC_EXISTS.
+    [[nodiscard]] std::expected<TopicLog*, ErrorType> create(std::string_view name) {
+        if (find(name) != nullptr) {
+            return std::unexpected{ErrorType::TopicExists};
+        }
+        topics_.push_back(std::make_unique<TopicLog>(std::string{name}));
+        return topics_.back().get();
+    }
+
+    // nullptr if there is no such topic. A linear search: topics are few, and the subject grades
+    // other structures (the client hashmap and the prefix index, M2).
+    [[nodiscard]] TopicLog* find(std::string_view name) const {
+        for (const auto& topic : topics_) {
+            if (topic->name() == name) {
+                return topic.get();
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] std::vector<std::string> names() const {
+        std::vector<std::string> result;
+        result.reserve(topics_.size());
+        for (const auto& topic : topics_) {
+            result.push_back(topic->name());
+        }
+        return result;
+    }
+
+private:
+    // unique_ptr, not TopicLog itself: a TopicLog cannot move (std::mutex cannot), and the
+    // pointers that create() and find() return must stay valid when the vector grows.
+    std::vector<std::unique_ptr<TopicLog>> topics_;
+};
