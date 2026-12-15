@@ -11,3 +11,4 @@ The README must describe how AI was used, "specifying for which tasks and which 
 | 2026-12-15 | #42 client hashmap (`hash_map`, its tests, ADR 0008) | Claude Code | proposed separate chaining and the API, wrote the module, the tests and the ADR | agreed the design before coding |
 | 2026-12-15 | #97 request handlers (`request_handlers`, its tests) | Claude Code | proposed the split of #47 and the handler API, wrote the module and the tests | agreed the design and the split before coding |
 | 2026-12-15 | #47 server loop (`server`, `main.cpp`, its tests) | Claude Code | proposed the startup and loop design, wrote the module, `main`, the tests and the e2e list changes | agreed the design and the split before coding |
+| 2026-12-15 | #48 server shutdown (`stop_signal`, the stop in `main`, tests) | Claude Code | proposed the flag with a 100 ms check against a self-pipe, wrote the module, the loop change and the tests | chose the flag over the self-pipe before coding |
