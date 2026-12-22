@@ -140,14 +140,25 @@ public:
         // and then must not stretch the wait.
         using Clock = std::chrono::steady_clock;
         const auto deadline = Clock::now() + timeout.value_or(std::chrono::milliseconds{0});
+        bool poll_saw_room = false;
         while (!frame.empty()) {
             const ssize_t written = ::write(fd_, frame.data(), frame.size());
             if (written > 0) {
                 frame = frame.subspan(static_cast<std::size_t>(written));
+                poll_saw_room = false;
             } else if (errno == EAGAIN) {
+                // On macOS poll() reports room when only a few bytes are free, and write() still
+                // refuses a larger piece. Then poll() does not wait, so the pause keeps the loop
+                // from spinning, and the deadline is checked here as poll() never times out.
+                if (poll_saw_room) {
+                    std::this_thread::sleep_for(kRetryInterval);
+                }
                 std::optional<std::chrono::milliseconds> left;
                 if (timeout) {
                     left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+                    if (*left <= std::chrono::milliseconds{0}) {
+                        return timed_out();
+                    }
                 }
                 const auto waited = wait_for(fd_, POLLOUT, left);
                 if (!waited) {
@@ -156,6 +167,7 @@ public:
                 if (!*waited) {
                     return timed_out();
                 }
+                poll_saw_room = true;
             } else if (errno != EINTR) {
                 return last_error();
             }
@@ -245,6 +257,9 @@ public:
     }
 
 private:
+    // How long write_frame() pauses when poll() and write() disagree about the room.
+    static constexpr std::chrono::milliseconds kRetryInterval{1};
+
     explicit Fifo(int fd) : fd_{fd} {}
 
     // Fills the buffer, waiting for more data as needed. Returns how many bytes were read:
