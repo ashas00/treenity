@@ -2,6 +2,10 @@
 . "$(dirname "$0")/../lib.sh"
 
 start_server
+run_client "$IPC" list
+expect_exit 0
+expect_stdout ""   # no topics yet: one empty line (PROTOCOL.md section 4)
+
 run_client "$IPC" create user_events
 expect_exit 0
 run_client "$IPC" create orders
