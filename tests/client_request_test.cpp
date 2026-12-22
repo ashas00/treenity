@@ -177,6 +177,19 @@ TEST_F(ClientRequestTest, MissingLockFileIsInvalidInput) {
     EXPECT_FALSE(reply_fifo_exists());
 }
 
+TEST_F(ClientRequestTest, StaleReplyFifoIsReplaced) {
+    start_server();
+    // As a client killed with SIGKILL leaves it.
+    std::ofstream{reply_path(ipc_, kClientPid)}.close();
+    auto server = answer_in_background(frame_of(OkReply{}));
+
+    const auto reply = send_with_reply(ipc_, ListRequest{.client_pid = kClientPid});
+
+    ASSERT_TRUE(reply) << reply.error().message;
+    EXPECT_EQ(server.get(), Request{ListRequest{.client_pid = kClientPid}});
+    EXPECT_FALSE(reply_fifo_exists());
+}
+
 TEST_F(ClientRequestTest, LockHeldTooLongIsAServerFailure) {
     start_server();
     const auto held = RequestLock::acquire(lock_path(ipc_), 1s);

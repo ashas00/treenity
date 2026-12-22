@@ -110,7 +110,11 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
     }
     // Created and opened before the request is sent, so the server can open it at once.
     // Removed when this function returns, whatever the outcome.
-    const auto reply_node = FifoNode::create(reply_path(ipc, sender_pid(request)));
+    const std::string path = reply_path(ipc, sender_pid(request));
+    // A file at this path was left by a killed client that had the same PID: the PID is ours now.
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    const auto reply_node = FifoNode::create(path);
     if (!reply_node) {
         return failure(ExitCode::InvalidInput,
                        std::format("cannot create the reply FIFO: {}", reply_node.error().message()));
