@@ -15,6 +15,7 @@ import protocol_constants;
 import reply_messages;
 import request_lock;
 import request_messages;
+import stop_signal;
 
 // Why the client stops: the exit code and the line it writes to stderr (PROTOCOL.md section 4,
 // "Client exit codes").
@@ -43,7 +44,9 @@ std::expected<void, ClientFailure> check_server(std::string_view ipc) {
     return {};
 }
 
-// Writes one request to the main FIFO under the request lock (PROTOCOL.md section 2).
+// Writes one request to the main FIFO under the request lock (PROTOCOL.md section 2). Gives up
+// after kReplyTimeout: a server that hangs lets the FIFO fill up, and then neither the write nor
+// the lock of the client that is writing would ever come through.
 std::expected<void, ClientFailure> write_request(std::string_view ipc, const Request& request) {
     const auto frame = encode(request);
     if (!frame) {
@@ -55,17 +58,43 @@ std::expected<void, ClientFailure> write_request(std::string_view ipc, const Req
         return failure(ExitCode::InvalidInput,
                        std::format("no server at '{}': {}", ipc, main_fifo.error().message()));
     }
-    const auto lock = RequestLock::acquire(lock_path(ipc));
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + kReplyTimeout;
+    const auto lock = RequestLock::acquire(lock_path(ipc), kReplyTimeout);
+    if (!lock && lock.error() == std::errc::timed_out) {
+        return failure(ExitCode::ServerFailure, "cannot send the request: the server is not reading");
+    }
     if (!lock) {
         return failure(ExitCode::InvalidInput,
                        std::format("no server at '{}': {}", ipc, lock.error().message()));
     }
     // The server was reached, so from here on a failure is a communication error.
-    if (const auto written = main_fifo->write_frame(*frame); !written) {
+    const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+    if (const auto written = main_fifo->write_frame(*frame, left); !written) {
         return failure(ExitCode::ServerFailure,
                        std::format("cannot send the request: {}", written.error().message()));
     }
     return {};
+}
+
+// Waits until the reply starts to arrive. SIGINT and SIGTERM only set a flag (stop_signal), so the
+// wait is cut into short ones to notice it; returning is what removes the reply FIFO.
+std::expected<void, ClientFailure> wait_for_reply(Fifo& reply_fifo) {
+    const auto deadline = std::chrono::steady_clock::now() + kReplyTimeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto readable = reply_fifo.wait_readable(kStopCheckInterval);
+        if (!readable) {
+            return failure(ExitCode::ServerFailure,
+                           std::format("cannot read the reply: {}", readable.error().message()));
+        }
+        if (*readable) {
+            return {};
+        }
+        if (stop_requested()) {
+            return failure(ExitCode::ServerFailure, "interrupted before the server replied");
+        }
+    }
+    return failure(ExitCode::ServerFailure, "no reply from the server");
 }
 
 }  // namespace
@@ -81,7 +110,11 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
     }
     // Created and opened before the request is sent, so the server can open it at once.
     // Removed when this function returns, whatever the outcome.
-    const auto reply_node = FifoNode::create(reply_path(ipc, sender_pid(request)));
+    const std::string path = reply_path(ipc, sender_pid(request));
+    // A file at this path was left by a killed client that had the same PID: the PID is ours now.
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    const auto reply_node = FifoNode::create(path);
     if (!reply_node) {
         return failure(ExitCode::InvalidInput,
                        std::format("cannot create the reply FIFO: {}", reply_node.error().message()));
@@ -96,9 +129,8 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
         return std::unexpected{sent.error()};
     }
 
-    const auto readable = reply_fifo->wait_readable(kReplyTimeout);
-    if (!readable || !*readable) {
-        return failure(ExitCode::ServerFailure, "no reply from the server");
+    if (const auto arrived = wait_for_reply(*reply_fifo); !arrived) {
+        return std::unexpected{arrived.error()};
     }
     // The server writes a reply in one go, so its rest gets the same deadline as its start.
     const auto frame = reply_fifo->read_frame(kReplyTimeout);

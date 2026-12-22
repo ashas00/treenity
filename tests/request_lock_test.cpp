@@ -44,7 +44,7 @@ TEST_F(RequestLockTest, CreateFailsIfLockFileExists) {
 }
 
 TEST_F(RequestLockTest, AcquireFailsWithoutLockFile) {
-    const auto lock = RequestLock::acquire(path_);
+    const auto lock = RequestLock::acquire(path_, 1s);
     ASSERT_FALSE(lock);
     EXPECT_EQ(lock.error(), std::errc::no_such_file_or_directory);
 }
@@ -52,14 +52,14 @@ TEST_F(RequestLockTest, AcquireFailsWithoutLockFile) {
 TEST_F(RequestLockTest, SecondClientWaitsForRelease) {
     const auto file = LockFile::create(path_);
     ASSERT_TRUE(file);
-    auto first = RequestLock::acquire(path_);
+    auto first = RequestLock::acquire(path_, 1s);
     ASSERT_TRUE(first);
 
     // A flock belongs to the open file description, so a second open() in the same process
     // conflicts with the first, as a second client process would.
     std::atomic<bool> second_acquired{false};
     std::jthread second_client{[&] {
-        const auto second = RequestLock::acquire(path_);
+        const auto second = RequestLock::acquire(path_, 1s);
         second_acquired = second.has_value();
     }};
 
@@ -71,10 +71,25 @@ TEST_F(RequestLockTest, SecondClientWaitsForRelease) {
     EXPECT_TRUE(second_acquired);
 }
 
+TEST_F(RequestLockTest, AcquireGivesUpAfterTheTimeout) {
+    const auto file = LockFile::create(path_);
+    ASSERT_TRUE(file);
+    const auto held = RequestLock::acquire(path_, 1s);
+    ASSERT_TRUE(held);
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto second = RequestLock::acquire(path_, 100ms);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_FALSE(second);
+    EXPECT_EQ(second.error(), std::errc::timed_out);
+    EXPECT_GE(elapsed, 100ms);
+    EXPECT_LT(elapsed, 1s);
+}
+
 TEST_F(RequestLockTest, TryAcquireDoesNotWaitForAHeldLock) {
     const auto file = LockFile::create(path_);
     ASSERT_TRUE(file);
-    auto held = RequestLock::acquire(path_);
+    auto held = RequestLock::acquire(path_, 1s);
     ASSERT_TRUE(held);
 
     const auto busy = RequestLock::try_acquire(path_);

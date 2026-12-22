@@ -8,6 +8,7 @@ import arguments;
 import client_request;
 import commands;
 import exit_codes;
+import stop_signal;
 
 namespace {
 
@@ -43,6 +44,11 @@ int main(int argc, char* argv[]) {
     // A server that dies while the request is written shows up as EPIPE, so the client can exit 3
     // instead of being killed by SIGPIPE.
     ::signal(SIGPIPE, SIG_IGN);
+    // Killed by a signal, the client would leave its reply FIFO behind.
+    if (const auto installed = install_stop_handlers(); !installed) {
+        std::println(std::cerr, "client: cannot handle SIGINT/SIGTERM: {}", installed.error().message());
+        return static_cast<int>(ExitCode::InvalidInput);
+    }
 
     const auto client_pid = static_cast<std::uint32_t>(::getpid());
     const Command& command = arguments->command;
