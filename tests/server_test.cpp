@@ -7,6 +7,7 @@ import fifo;
 import frame_codec;
 import ipc_paths;
 import message_codec;
+import protocol_constants;
 import protocol_types;
 import reply_messages;
 import request_lock;
@@ -128,6 +129,35 @@ TEST_F(ServerTest, CreateThenListOverTheFifos) {
     send(ListRequest{.client_pid = client.pid});
     ASSERT_TRUE(server.serve_one().has_value());
     EXPECT_EQ(receive(client), (Reply{TopicsReply{{"user_events"}}}));
+}
+
+TEST_F(ServerTest, ProduceOverTheFifos) {
+    Server server = start_server();
+    TestClient client = connect(4242);
+
+    send(ProduceOpenRequest{.client_pid = client.pid, .topic = "orders"});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(error_code(receive(client)), ErrorType::TopicNotFound);
+
+    send(CreateRequest{.client_pid = client.pid, .topic = "orders"});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(receive(client), Reply{OkReply{}});
+
+    send(ProduceOpenRequest{.client_pid = client.pid, .topic = "orders"});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(receive(client), Reply{OkReply{}});
+
+    // The largest message there is, then one byte more: it still fits in a frame, so the server
+    // must answer it with TOO_LARGE.
+    std::vector<std::byte> value(kMaxRecordSize);
+    send(ProduceRequest{.client_pid = client.pid, .topic = "orders", .key = {}, .value = value});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(receive(client), Reply{OkReply{}});
+
+    value.push_back(std::byte{0});
+    send(ProduceRequest{.client_pid = client.pid, .topic = "orders", .key = {}, .value = value});
+    ASSERT_TRUE(server.serve_one().has_value());
+    EXPECT_EQ(error_code(receive(client)), ErrorType::TooLarge);
 }
 
 // The reply goes to the FIFO of the PID in the request, not to whoever asked last.
