@@ -60,6 +60,18 @@ protected:
         return filler;
     }
 
+    // Reads that many bytes out of the FIFO.
+    void make_room(std::size_t size) {
+        const int drain = ::open(path_.c_str(), O_RDONLY | O_NONBLOCK);
+        std::vector<char> bytes(size);
+        const ssize_t got = ::read(drain, bytes.data(), bytes.size());
+        ::close(drain);
+        ASSERT_EQ(got, static_cast<ssize_t>(size));
+    }
+
+    // Less than the frame the tests then write.
+    static constexpr std::size_t kAFewBytes = 50;
+
     std::filesystem::path directory_;
     std::string path_;
 };
@@ -315,6 +327,52 @@ TEST_F(FifoTest, WriteToFullFifoTimesOut) {
     EXPECT_EQ(written.error(), std::errc::timed_out);
     EXPECT_GE(elapsed, 100ms);
     EXPECT_LT(elapsed, 1s);
+}
+
+// On macOS poll() reports room as soon as a few bytes are free, but write() refuses anything larger
+// than that room: the deadline must hold although every poll() says "ready".
+TEST_F(FifoTest, WriteToAlmostFullFifoTimesOut) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    const auto reader = Fifo::open(path_, O_RDONLY | O_NONBLOCK);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY | O_NONBLOCK);
+    ASSERT_TRUE(writer);
+    const int filler = fill_until_full();
+    make_room(kAFewBytes);
+    const auto frame = encode_frame(MessageType::Deliver, std::vector<std::byte>(100));
+    ASSERT_TRUE(frame);
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto written = writer->write_frame(*frame, 100ms);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ::close(filler);
+    ASSERT_FALSE(written);
+    EXPECT_EQ(written.error(), std::errc::timed_out);
+    EXPECT_GE(elapsed, 100ms);
+    EXPECT_LT(elapsed, 1s);
+}
+
+TEST_F(FifoTest, WriteToAlmostFullFifoGoesOnWhenThereIsRoom) {
+    const auto node = FifoNode::create(path_);
+    ASSERT_TRUE(node);
+    auto reader = Fifo::open(path_, O_RDONLY | O_NONBLOCK);
+    ASSERT_TRUE(reader);
+    auto writer = Fifo::open(path_, O_WRONLY | O_NONBLOCK);
+    ASSERT_TRUE(writer);
+    const int filler = fill_until_full();
+    make_room(kAFewBytes);
+    const auto frame = encode_frame(MessageType::Deliver, std::vector<std::byte>(100));
+    ASSERT_TRUE(frame);
+
+    std::jthread late_reader{[&] {
+        std::this_thread::sleep_for(100ms);
+        (void)reader->discard_waiting();
+    }};
+    const auto written = writer->write_frame(*frame, 2s);
+    late_reader.join();
+    ::close(filler);
+    EXPECT_TRUE(written);
 }
 
 TEST_F(FifoTest, FrameWithDeadlineIsWrittenWhole) {
