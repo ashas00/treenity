@@ -125,12 +125,16 @@ We accept this limit (section 6).
 ### Request with a reply (`CREATE`, `LIST`, `INFO`, `PRODUCE_OPEN`, `PRODUCE`, `SUBSCRIBE`, `READY`)
 
 1. The client creates its reply FIFO and opens it `O_RDONLY | O_NONBLOCK` **before** sending the request,
-   so the server never blocks or fails on opening it.
+   so the server never blocks or fails on opening it. A file already at that path was left by a killed
+   client that had the same PID, and is replaced.
 2. The client writes the request to the main FIFO under the lock on `<ipc>@lock` (section 2).
+   Taking the lock and writing may take 2 s together: a server that hangs stops reading, so the FIFO
+   fills up and the client holding the lock cannot finish. No success in time → exit 3.
 3. The server opens the reply FIFO `O_WRONLY | O_NONBLOCK`, writes one reply frame, closes it.
 4. The client waits with `poll()` and a timeout of 2 s. No reply in time → exit 3.
    The server answers each request as soon as it reads it, so 2 s is far above a normal wait.
-5. The client removes its reply FIFO before it exits.
+5. The client removes its reply FIFO before it exits, also when SIGINT or SIGTERM ends the wait in step 4.
+   Then it exits 3: the server never confirmed the request, which may still be carried out.
 
 ### Client exit codes
 
@@ -148,7 +152,9 @@ error, 3 IPC communication error. Every failure, with the step where the client 
 | Producer: a record over 1024 bytes, or `ERR TOO_LARGE` | before sending it / in the reply | 1 |
 | Producer `--raw`: EOF in the middle of a record | reading stdin | 1 |
 | `ERR TOPIC_EXISTS`, `TOPIC_NOT_FOUND`, `CLIENT_NOT_FOUND`, `CLIENT_BUSY` | in the reply | 2 |
+| The request cannot be sent within 2 s: the lock is taken or the main FIFO is full | sending | 3 |
 | No reply within 2 s | waiting for the reply | 3 |
+| SIGINT or SIGTERM before the reply came (`create`, `list`, `info`) | waiting for the reply | 3 |
 | EOF on the reply FIFO, or a reply or delivery that does not decode | reading the reply / consumer FIFO | 3 |
 | `ERR SHUTTING_DOWN`, `ERR BAD_REQUEST`, or an `ERR` code the client does not know | in the reply | 3 |
 | Writing the request fails after the main FIFO was opened (`EPIPE`) | sending | 3 |
