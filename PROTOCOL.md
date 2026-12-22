@@ -150,11 +150,13 @@ error, 3 IPC communication error. Every failure, with the step where the client 
 | `<ipc>` is a FIFO with no server reading it (`ENXIO`) | opening the main FIFO | 1 |
 | The reply FIFO cannot be created | before sending | 1 |
 | Producer: a record over 1024 bytes, or `ERR TOO_LARGE` | before sending it / in the reply | 1 |
-| Producer `--raw`: EOF in the middle of a record | reading stdin | 1 |
+| Producer, text mode: a line without `:` | reading stdin | 1 |
+| Producer `--raw`: EOF in the middle of a record, or a negative size | reading stdin | 1 |
 | `ERR TOPIC_EXISTS`, `TOPIC_NOT_FOUND`, `CLIENT_NOT_FOUND`, `CLIENT_BUSY` | in the reply | 2 |
 | The request cannot be sent within 2 s: the lock is taken or the main FIFO is full | sending | 3 |
 | No reply within 2 s | waiting for the reply | 3 |
 | SIGINT or SIGTERM before the reply came (`create`, `list`, `info`) | waiting for the reply | 3 |
+| SIGINT or SIGTERM in a producer, and no reply to the message it has sent | waiting for the reply | 3 |
 | EOF on the reply FIFO, or a reply or delivery that does not decode | reading the reply / consumer FIFO | 3 |
 | `ERR SHUTTING_DOWN`, `ERR BAD_REQUEST`, or an `ERR` code the client does not know | in the reply | 3 |
 | Writing the request fails after the main FIFO was opened (`EPIPE`) | sending | 3 |
@@ -182,6 +184,19 @@ With no topic it prints an empty line and exits 0: `list` always prints exactly 
    naming it (`line N` in text mode, `record N` in `--raw` mode). Records before it are already stored.
    It is not skipped: in `--raw` mode a broken record cannot be skipped either, and both modes act the same.
 3. The server sends `OK` once the message is queued for its topic thread; the topic thread assigns the offset.
+4. EOF on stdin between two records → exit 0, also when there was no record at all.
+
+What counts as a record:
+
+- **Text mode:** one line, split at its first `:`; the rest of the line, further `:` included, is the value.
+  Key and value may each be empty (`:value`, `key:`). The last line may end without a newline.
+  A line without `:`, an empty line too, is not a record: the producer stops with exit 1 and names it,
+  as for a record that is too large.
+- **`--raw` mode:** the sizes are signed (`int32`, subject VIII.2), so a negative one is an error: exit 1,
+  naming the record. A size over the limit is refused before the bytes that follow are read.
+
+On SIGINT or SIGTERM the producer sends nothing more. It waits for the reply to the message it has already
+sent, drops a record it has only partly read, and exits 0. If that reply does not come in time, it exits 3.
 
 ### Subscribe (two phases)
 
@@ -229,7 +244,7 @@ Start offset:
 
 ## 6. Decided questions
 
-Decided in #41, from what the code already does where it does something.
+Decided in #41, from what the code already does where it does something, unless another issue is named.
 
 - [x] Reply timeout: **2 s stays** (`kReplyTimeout`). The server answers each request right after reading
   it, one at a time; 20 parallel requests take milliseconds. The `parallel_clients` e2e scenario checks it
@@ -240,5 +255,9 @@ Decided in #41, from what the code already does where it does something.
 - [x] `TOO_LARGE` → **exit 1**, invalid input, as `exit_code_for` already maps it. The topic exists;
   the message is what is wrong, like a broken `--raw` record (subject VIII.2: exit 1).
 - [x] A text-mode producer **stops** at a too-large line with exit 1, like `--raw` mode at a broken record (section 4).
+- [x] A text-mode line without `:` **stops** the producer with exit 1 (#125, section 4). Skipping it would
+  lose input without the exit code showing it.
+- [x] A producer stopped by a signal exits **0** once its last message is confirmed: subject VI.8 asks for a
+  graceful shutdown (#125, section 4).
 - [x] `list` with no topic prints **an empty line** (section 4).
 - [x] Exit code for every client failure and the 1 > 3 > 2 precedence (section 4).
