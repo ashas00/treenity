@@ -15,6 +15,7 @@ import protocol_constants;
 import reply_messages;
 import request_lock;
 import request_messages;
+import stop_signal;
 
 // Why the client stops: the exit code and the line it writes to stderr (PROTOCOL.md section 4,
 // "Client exit codes").
@@ -76,6 +77,26 @@ std::expected<void, ClientFailure> write_request(std::string_view ipc, const Req
     return {};
 }
 
+// Waits until the reply starts to arrive. SIGINT and SIGTERM only set a flag (stop_signal), so the
+// wait is cut into short ones to notice it; returning is what removes the reply FIFO.
+std::expected<void, ClientFailure> wait_for_reply(Fifo& reply_fifo) {
+    const auto deadline = std::chrono::steady_clock::now() + kReplyTimeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto readable = reply_fifo.wait_readable(kStopCheckInterval);
+        if (!readable) {
+            return failure(ExitCode::ServerFailure,
+                           std::format("cannot read the reply: {}", readable.error().message()));
+        }
+        if (*readable) {
+            return {};
+        }
+        if (stop_requested()) {
+            return failure(ExitCode::ServerFailure, "interrupted before the server replied");
+        }
+    }
+    return failure(ExitCode::ServerFailure, "no reply from the server");
+}
+
 }  // namespace
 
 // Sends the request and waits for its reply. An ERR reply is a reply, not a failure: the command
@@ -104,9 +125,8 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
         return std::unexpected{sent.error()};
     }
 
-    const auto readable = reply_fifo->wait_readable(kReplyTimeout);
-    if (!readable || !*readable) {
-        return failure(ExitCode::ServerFailure, "no reply from the server");
+    if (const auto arrived = wait_for_reply(*reply_fifo); !arrived) {
+        return std::unexpected{arrived.error()};
     }
     // The server writes a reply in one go, so its rest gets the same deadline as its start.
     const auto frame = reply_fifo->read_frame(kReplyTimeout);
