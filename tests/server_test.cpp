@@ -242,7 +242,7 @@ TEST_F(ServerTest, DrainWaitsForTheClientHoldingTheLock) {
     Server server = start_server();
     TestClient client = connect(4242);
 
-    auto held = RequestLock::acquire(lock_path(ipc_));
+    auto held = RequestLock::acquire(lock_path(ipc_), 1s);
     ASSERT_TRUE(held.has_value());
     const std::vector<std::byte> bad_len(4, std::byte{0xff});
     send_frame(bad_len);

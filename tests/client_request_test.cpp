@@ -177,6 +177,33 @@ TEST_F(ClientRequestTest, MissingLockFileIsInvalidInput) {
     EXPECT_FALSE(reply_fifo_exists());
 }
 
+TEST_F(ClientRequestTest, LockHeldTooLongIsAServerFailure) {
+    start_server();
+    const auto held = RequestLock::acquire(lock_path(ipc_), 1s);
+    ASSERT_TRUE(held);
+
+    const auto reply = send_with_reply(ipc_, ListRequest{.client_pid = kClientPid});
+
+    ASSERT_FALSE(reply);
+    EXPECT_EQ(reply.error().exit_code, ExitCode::ServerFailure);
+    EXPECT_FALSE(reply_fifo_exists());
+}
+
+TEST_F(ClientRequestTest, FullMainFifoIsAServerFailure) {
+    start_server();
+    // Nobody reads, so the requests pile up until one does not fit any more.
+    auto filler = Fifo::open(main_path(ipc_), O_WRONLY | O_NONBLOCK);
+    ASSERT_TRUE(filler);
+    const std::vector<std::byte> byte(1);
+    while (filler->write_frame(byte, 1ms)) {
+    }
+
+    const auto sent = send_without_reply(ipc_, ListRequest{.client_pid = kClientPid});
+
+    ASSERT_FALSE(sent);
+    EXPECT_EQ(sent.error().exit_code, ExitCode::ServerFailure);
+}
+
 TEST_F(ClientRequestTest, SendWithoutReplyMakesNoReplyFifo) {
     start_server();
     auto server = answer_in_background(std::nullopt);

@@ -61,21 +61,27 @@ private:
 export class RequestLock {
 public:
     // Waits until no other client holds the lock. Fails with ENOENT when there is no lock file,
-    // that is, no server is running.
+    // that is, no server is running, and with std::errc::timed_out when the lock is still taken
+    // after timeout: its holder may be stuck on the full main FIFO of a server that hangs.
+    // A blocking flock() has no timeout, so this tries again and again instead.
     [[nodiscard]]
-    static std::expected<RequestLock, std::error_code> acquire(const std::string& path) {
-        const int fd = ::open(path.c_str(), O_RDWR);
-        if (fd == -1) {
-            return last_error();
-        }
-        while (::flock(fd, LOCK_EX) == -1) {
-            if (errno != EINTR) {
-                const auto error = last_error();
-                ::close(fd);
-                return error;
+    static std::expected<RequestLock, std::error_code> acquire(const std::string& path,
+                                                               std::chrono::milliseconds timeout) {
+        constexpr std::chrono::milliseconds kRetryInterval{1};
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (true) {
+            auto lock = try_acquire(path);
+            if (!lock) {
+                return std::unexpected{lock.error()};
             }
+            if (*lock) {
+                return std::move(**lock);
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return std::unexpected{std::make_error_code(std::errc::timed_out)};
+            }
+            std::this_thread::sleep_for(kRetryInterval);
         }
-        return RequestLock{fd};
     }
 
     // Takes the lock only if nobody holds it, without waiting: an empty optional means a client

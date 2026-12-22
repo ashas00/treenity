@@ -43,7 +43,9 @@ std::expected<void, ClientFailure> check_server(std::string_view ipc) {
     return {};
 }
 
-// Writes one request to the main FIFO under the request lock (PROTOCOL.md section 2).
+// Writes one request to the main FIFO under the request lock (PROTOCOL.md section 2). Gives up
+// after kReplyTimeout: a server that hangs lets the FIFO fill up, and then neither the write nor
+// the lock of the client that is writing would ever come through.
 std::expected<void, ClientFailure> write_request(std::string_view ipc, const Request& request) {
     const auto frame = encode(request);
     if (!frame) {
@@ -55,13 +57,19 @@ std::expected<void, ClientFailure> write_request(std::string_view ipc, const Req
         return failure(ExitCode::InvalidInput,
                        std::format("no server at '{}': {}", ipc, main_fifo.error().message()));
     }
-    const auto lock = RequestLock::acquire(lock_path(ipc));
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + kReplyTimeout;
+    const auto lock = RequestLock::acquire(lock_path(ipc), kReplyTimeout);
+    if (!lock && lock.error() == std::errc::timed_out) {
+        return failure(ExitCode::ServerFailure, "cannot send the request: the server is not reading");
+    }
     if (!lock) {
         return failure(ExitCode::InvalidInput,
                        std::format("no server at '{}': {}", ipc, lock.error().message()));
     }
     // The server was reached, so from here on a failure is a communication error.
-    if (const auto written = main_fifo->write_frame(*frame); !written) {
+    const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+    if (const auto written = main_fifo->write_frame(*frame, left); !written) {
         return failure(ExitCode::ServerFailure,
                        std::format("cannot send the request: {}", written.error().message()));
     }
