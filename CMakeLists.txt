@@ -57,11 +57,12 @@ add_library(client_core)
 target_sources(client_core PUBLIC FILE_SET CXX_MODULES FILES
     src/client/arguments.cppm
     src/client/client_request.cppm
+    src/client/commands.cppm
 )
 target_link_libraries(client_core PUBLIC protocol PRIVATE warnings)
 
 add_executable(client src/client/main.cpp)
-target_link_libraries(client PRIVATE warnings)
+target_link_libraries(client PRIVATE client_core warnings)
 
 # --- unit tests ---
 
@@ -112,6 +113,7 @@ add_dependencies(unit_tests server_tests)
 add_executable(client_tests EXCLUDE_FROM_ALL
     tests/arguments_test.cpp
     tests/client_request_test.cpp
+    tests/commands_test.cpp
 )
 target_link_libraries(client_tests PRIVATE client_core warnings GTest::gtest_main)
 gtest_discover_tests(client_tests)

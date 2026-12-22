@@ -49,12 +49,11 @@ says on stderr what is missing and which issues will add it, and exits 70. Exit 
 subject's codes 0–3, so no scenario can pass against a stub. `unimplemented_commands` checks every stub.
 
 ```sh
-make demo      # walks the subject's example (VIII.3): ✓ done, TODO not implemented yet, ✗ broken
-./client       # lists the commands that are still stubs
+make demo   # walks the subject's example (VIII.3): ✓ done, TODO not implemented yet, ✗ broken
 ```
 
 A PR that implements a command or a server step, in the same change:
-- removes its entry from the stub in `src/client/main.cpp`,
+- removes its `not_implemented` call from `src/client/main.cpp`,
 - removes its check from `scenarios/unimplemented_commands.sh` (deleted with the last stub),
 - removes the scenarios it makes pass from `expected_failures`.
 

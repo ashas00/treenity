@@ -1,10 +1,2 @@
 # Scenarios that wait for an issue that is not merged yet, one per line: <scenario> <issue>.
 # The PR that makes a scenario pass removes its line (run.sh fails with XPASS until it does).
-create_topic #47 #49
-invalid_arguments #49
-killed_writer #44 #49
-list_topics #47 #49
-no_server #44 #49
-parallel_clients #47 #49
-server_not_answering #44 #49
-two_servers #47 #49
