@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
-#include <stdlib.h>
 
 import std;
 import request_lock;
+import temporary_directory;
 
 namespace {
 
@@ -11,17 +11,8 @@ using namespace std::chrono_literals;
 // Every test gets its own directory, so tests running in parallel never share a lock file.
 class RequestLockTest : public testing::Test {
 protected:
-    void SetUp() override {
-        std::string pattern = (std::filesystem::temp_directory_path() / "treenity_lock.XXXXXX").string();
-        ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-        directory_ = pattern;
-        path_ = (directory_ / "server@lock").string();
-    }
-
-    void TearDown() override { std::filesystem::remove_all(directory_); }
-
-    std::filesystem::path directory_;
-    std::string path_;
+    TemporaryDirectory directory_;
+    std::string path_ = directory_.path_of("server@lock");
 };
 
 }  // namespace

@@ -1,6 +1,5 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
-#include <stdlib.h>
 
 import std;
 import fifo;
@@ -13,6 +12,7 @@ import reply_messages;
 import request_lock;
 import request_messages;
 import server;
+import temporary_directory;
 
 namespace {
 
@@ -28,15 +28,6 @@ struct TestClient {
 // Every test runs a server in its own directory, so tests running in parallel never share a FIFO.
 class ServerTest : public testing::Test {
 protected:
-    void SetUp() override {
-        std::string pattern = (std::filesystem::temp_directory_path() / "treenity_server.XXXXXX").string();
-        ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-        directory_ = pattern;
-        ipc_ = (directory_ / "server").string();
-    }
-
-    void TearDown() override { std::filesystem::remove_all(directory_); }
-
     Server start_server() {
         auto server = Server::start(ipc_);
         if (!server) {
@@ -82,8 +73,8 @@ protected:
         return *reply;
     }
 
-    std::filesystem::path directory_;
-    std::string ipc_;
+    TemporaryDirectory directory_;
+    std::string ipc_ = directory_.path_of("server");
 };
 
 std::optional<ErrorType> error_code(const Reply& reply) {

@@ -1,6 +1,5 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
-#include <stdlib.h>
 
 import std;
 import client_request;
@@ -13,6 +12,7 @@ import protocol_types;
 import reply_messages;
 import request_lock;
 import request_messages;
+import temporary_directory;
 
 namespace {
 
@@ -24,15 +24,6 @@ constexpr std::uint32_t kClientPid = 4242;
 // O_RDWR as the server opens it, and the lock file next to it.
 class ClientRequestTest : public testing::Test {
 protected:
-    void SetUp() override {
-        std::string pattern = (std::filesystem::temp_directory_path() / "treenity_client.XXXXXX").string();
-        ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-        directory_ = pattern;
-        ipc_ = (directory_ / "server").string();
-    }
-
-    void TearDown() override { std::filesystem::remove_all(directory_); }
-
     void start_server() {
         auto node = FifoNode::create(main_path(ipc_));
         ASSERT_TRUE(node);
@@ -72,8 +63,8 @@ protected:
 
     bool reply_fifo_exists() const { return std::filesystem::exists(reply_path(ipc_, kClientPid)); }
 
-    std::filesystem::path directory_;
-    std::string ipc_;
+    TemporaryDirectory directory_;
+    std::string ipc_ = directory_.path_of("server");
     std::optional<FifoNode> main_node_;
     std::optional<Fifo> main_fifo_;
     std::optional<LockFile> lock_file_;

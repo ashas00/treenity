@@ -83,6 +83,13 @@ include(GoogleTest)
 # `make test` builds this target: add every test executable to it.
 add_custom_target(unit_tests)
 
+# Helpers shared by the test executables.
+add_library(test_support EXCLUDE_FROM_ALL)
+target_sources(test_support PUBLIC FILE_SET CXX_MODULES FILES
+    tests/temporary_directory.cppm
+)
+target_link_libraries(test_support PRIVATE warnings)
+
 add_executable(protocol_tests EXCLUDE_FROM_ALL
     tests/byte_reader_test.cpp
     tests/byte_writer_test.cpp
@@ -100,7 +107,7 @@ add_executable(protocol_tests EXCLUDE_FROM_ALL
     tests/request_messages_test.cpp
     tests/stop_signal_test.cpp
 )
-target_link_libraries(protocol_tests PRIVATE protocol warnings GTest::gtest_main)
+target_link_libraries(protocol_tests PRIVATE protocol test_support warnings GTest::gtest_main)
 gtest_discover_tests(protocol_tests)
 add_dependencies(unit_tests protocol_tests)
 add_executable(server_tests EXCLUDE_FROM_ALL
@@ -111,7 +118,7 @@ add_executable(server_tests EXCLUDE_FROM_ALL
     tests/topic_log_test.cpp
     tests/topic_test.cpp
 )
-target_link_libraries(server_tests PRIVATE server_core warnings GTest::gtest_main)
+target_link_libraries(server_tests PRIVATE server_core test_support warnings GTest::gtest_main)
 gtest_discover_tests(server_tests)
 add_dependencies(unit_tests server_tests)
 add_executable(client_tests EXCLUDE_FROM_ALL
@@ -122,6 +129,6 @@ add_executable(client_tests EXCLUDE_FROM_ALL
     tests/producer_test.cpp
     tests/record_reader_test.cpp
 )
-target_link_libraries(client_tests PRIVATE client_core warnings GTest::gtest_main)
+target_link_libraries(client_tests PRIVATE client_core test_support warnings GTest::gtest_main)
 gtest_discover_tests(client_tests)
 add_dependencies(unit_tests client_tests)

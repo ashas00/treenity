@@ -1,7 +1,6 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
 #include <signal.h>
-#include <stdlib.h>
 #include <unistd.h>
 
 import std;
@@ -9,6 +8,7 @@ import fifo;
 import frame_codec;
 import protocol_constants;
 import protocol_types;
+import temporary_directory;
 
 namespace {
 
@@ -25,15 +25,6 @@ std::vector<std::byte> bytes_of(std::initializer_list<std::uint8_t> values) {
 // Every test gets its own directory, so tests running in parallel never share a FIFO.
 class FifoTest : public testing::Test {
 protected:
-    void SetUp() override {
-        std::string pattern = (std::filesystem::temp_directory_path() / "treenity_fifo.XXXXXX").string();
-        ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-        directory_ = pattern;
-        path_ = (directory_ / "channel").string();
-    }
-
-    void TearDown() override { std::filesystem::remove_all(directory_); }
-
     // A reader opened first, as the client opens its reply FIFO, then a writer.
     std::pair<Fifo, Fifo> open_pair() {
         auto reader = Fifo::open(path_, O_RDONLY | O_NONBLOCK);
@@ -72,8 +63,8 @@ protected:
     // Less than the frame the tests then write.
     static constexpr std::size_t kAFewBytes = 50;
 
-    std::filesystem::path directory_;
-    std::string path_;
+    TemporaryDirectory directory_;
+    std::string path_ = directory_.path_of("channel");
 };
 
 }  // namespace

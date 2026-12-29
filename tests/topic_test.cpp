@@ -1,7 +1,6 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
 #include <signal.h>
-#include <stdlib.h>
 #include <unistd.h>
 
 import std;
@@ -9,6 +8,7 @@ import delivery_messages;
 import fifo;
 import message_codec;
 import protocol_types;
+import temporary_directory;
 import topic;
 
 namespace {
@@ -43,15 +43,10 @@ protected:
     void SetUp() override {
         // As the server does: a consumer that is gone shows up as EPIPE, not a fatal signal.
         ::signal(SIGPIPE, SIG_IGN);
-        std::string pattern = (std::filesystem::temp_directory_path() / "treenity_topic.XXXXXX").string();
-        ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-        directory_ = pattern;
     }
 
-    void TearDown() override { std::filesystem::remove_all(directory_); }
-
     TestConsumer connect(const std::string& name) {
-        auto node = FifoNode::create((directory_ / name).string());
+        auto node = FifoNode::create(directory_.path_of(name));
         if (!node) {
             throw std::runtime_error{"cannot create the consumer FIFO"};
         }
@@ -88,7 +83,7 @@ protected:
         });
     }
 
-    std::filesystem::path directory_;
+    TemporaryDirectory directory_;
 };
 
 }  // namespace
