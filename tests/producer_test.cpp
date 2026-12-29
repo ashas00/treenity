@@ -1,6 +1,5 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
-#include <stdlib.h>
 
 import std;
 import arguments;
@@ -14,6 +13,7 @@ import protocol_types;
 import reply_messages;
 import request_lock;
 import request_messages;
+import temporary_directory;
 
 namespace {
 
@@ -28,15 +28,6 @@ std::vector<std::byte> bytes(std::string_view text) {
 // started with, then removes its files as a server that stops.
 class ProducerTest : public testing::Test {
 protected:
-    void SetUp() override {
-        std::string pattern = (std::filesystem::temp_directory_path() / "treenity_producer.XXXXXX").string();
-        ASSERT_NE(::mkdtemp(pattern.data()), nullptr);
-        directory_ = pattern;
-        ipc_ = (directory_ / "server").string();
-    }
-
-    void TearDown() override { std::filesystem::remove_all(directory_); }
-
     // The future holds the requests in the order they came.
     std::future<std::vector<Request>> serve(std::vector<Reply> replies) {
         auto node = FifoNode::create(main_path(ipc_)).value();
@@ -65,8 +56,8 @@ protected:
         return run_produce(ipc_, kClientPid, ProduceCommand{.topic = "orders"}, input);
     }
 
-    std::filesystem::path directory_;
-    std::string ipc_;
+    TemporaryDirectory directory_;
+    std::string ipc_ = directory_.path_of("server");
 };
 
 }  // namespace

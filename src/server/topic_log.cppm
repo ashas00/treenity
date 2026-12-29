@@ -11,8 +11,7 @@ export struct Message {
 };
 
 // The messages of one topic, append-only: offsets are 0, 1, 2, ... in append order and never
-// change. Every access takes the mutex, so the log stays safe whichever threads use it; under
-// ADR 0006 only its topic's thread does.
+// change. It has no lock: only its topic's thread uses it (ADR 0006).
 export class TopicLog {
 public:
     explicit TopicLog(std::string name) : name_{std::move(name)} {}
@@ -21,32 +20,24 @@ public:
 
     // Taken by value and moved in: a caller that no longer needs the key or value copies nothing.
     std::uint32_t append(std::vector<std::byte> key, std::vector<std::byte> value) {
-        const std::scoped_lock lock{mutex_};
-        // Taken under the same lock as the push_back, so two appends never get the same offset.
         // Offsets are u32 on the wire; memory runs out long before 4 billion messages.
         const auto offset = static_cast<std::uint32_t>(messages_.size());
         messages_.push_back(Message{offset, std::move(key), std::move(value)});
         return offset;
     }
 
-    // A copy, not a reference: once the lock is released, the next append may reallocate
-    // messages_ and a reference into it would dangle.
-    [[nodiscard]] std::optional<Message> read(std::uint32_t offset) const {
-        const std::scoped_lock lock{mutex_};
+    // Null if there is no such message. Valid only until the next append, which may move the
+    // messages to a bigger buffer.
+    [[nodiscard]] const Message* read(std::uint32_t offset) const {
         if (offset >= messages_.size()) {
-            return std::nullopt;
+            return nullptr;
         }
-        return messages_[offset];
+        return &messages_[offset];
     }
 
-    [[nodiscard]] std::uint32_t size() const {
-        const std::scoped_lock lock{mutex_};
-        return static_cast<std::uint32_t>(messages_.size());
-    }
+    [[nodiscard]] std::uint32_t size() const { return static_cast<std::uint32_t>(messages_.size()); }
 
 private:
     std::string name_;
-    // mutable: read() and size() are const but still lock.
-    mutable std::mutex mutex_;
     std::vector<Message> messages_;
 };

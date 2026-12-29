@@ -125,9 +125,8 @@ between, so it does not matter which thread the signal lands on.
 
 ## Consequences
 
-- Each data structure has one thread, so `HashMap`, `PrefixIndex` and `TopicRegistry` stay
-  without locks, as they are now. `TopicLog` keeps its mutex, though under this model only its
-  topic thread uses it.
+- Each data structure has one thread, so `HashMap`, `PrefixIndex`, `TopicRegistry` and `TopicLog`
+  have no locks.
 - The README "Architecture" section is written from this record.
 - A consumer that does not read holds up the other consumers of its topic for at most
   `kDeliverTimeout` (1 s), once its FIFO is full (64 KiB on Linux, 8 KiB measured on macOS), and is

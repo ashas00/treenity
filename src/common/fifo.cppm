@@ -11,13 +11,10 @@ export module fifo;
 
 import std;
 import byte_reader;
+import last_error;
 import protocol_constants;
 
 namespace {
-
-std::unexpected<std::error_code> last_error() {
-    return std::unexpected{std::error_code{errno, std::system_category()}};
-}
 
 std::unexpected<std::error_code> bad_message() {
     return std::unexpected{std::make_error_code(std::errc::bad_message)};
