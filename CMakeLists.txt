@@ -58,6 +58,7 @@ target_sources(client_core PUBLIC FILE_SET CXX_MODULES FILES
     src/client/arguments.cppm
     src/client/client_request.cppm
     src/client/commands.cppm
+    src/client/record_reader.cppm
 )
 target_link_libraries(client_core PUBLIC protocol PRIVATE warnings)
 
@@ -114,6 +115,7 @@ add_executable(client_tests EXCLUDE_FROM_ALL
     tests/arguments_test.cpp
     tests/client_request_test.cpp
     tests/commands_test.cpp
+    tests/record_reader_test.cpp
 )
 target_link_libraries(client_tests PRIVATE client_core warnings GTest::gtest_main)
 gtest_discover_tests(client_tests)
