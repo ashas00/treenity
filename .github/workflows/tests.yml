@@ -29,6 +29,23 @@ jobs:
       - name: Run end-to-end tests
         run: make e2e
 
+  thread-sanitizer:
+    name: Thread sanitizer
+    # Finds data races between the server's main thread and the topic threads (ADR 0006). A job of
+    # its own, because one binary cannot have both the address and the thread sanitizer.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create ~/sgoinfre as on campus
+        run: mkdir ~/sgoinfre
+
+      - name: Install GCC 16, CMake and Ninja into ~/sgoinfre
+        run: make toolchain
+
+      - name: Run unit and end-to-end tests (TSan)
+        run: make test e2e SANITIZERS=-fsanitize=thread
+
   macos:
     name: Build and tests (macOS)
     # Built the way we build on our Macs (README): Homebrew LLVM, CMake and Ninja. macOS also
