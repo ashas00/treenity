@@ -26,6 +26,7 @@ target_sources(protocol PUBLIC FILE_SET CXX_MODULES FILES
     src/common/fifo.cppm
     src/common/frame_codec.cppm
     src/common/ipc_paths.cppm
+    src/common/last_error.cppm
     src/common/message_codec.cppm
     src/common/name_validation.cppm
     src/common/protocol_constants.cppm

@@ -10,14 +10,7 @@ module;
 export module request_lock;
 
 import std;
-
-namespace {
-
-std::unexpected<std::error_code> last_error() {
-    return std::unexpected{std::error_code{errno, std::system_category()}};
-}
-
-}  // namespace
+import last_error;
 
 // The lock file itself. The server creates it next to the main FIFO and it is removed together
 // with its owner, like the FIFOs.

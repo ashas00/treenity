@@ -4,12 +4,12 @@
 // called. The server uses it now, the consumer will too (M4).
 module;
 
-#include <errno.h>
 #include <signal.h>
 
 export module stop_signal;
 
 import std;
+import last_error;
 
 namespace {
 
@@ -33,7 +33,7 @@ export [[nodiscard]] std::expected<void, std::error_code> install_stop_handlers(
     sigemptyset(&action.sa_mask);
     for (const int signal : {SIGINT, SIGTERM}) {
         if (::sigaction(signal, &action, nullptr) == -1) {
-            return std::unexpected{std::error_code{errno, std::system_category()}};
+            return last_error();
         }
     }
     return {};
