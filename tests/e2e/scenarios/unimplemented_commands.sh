@@ -14,8 +14,6 @@ expect_todo() {
 # The stubs do not contact a server, so none is started.
 ipc="$E2E_TMP/no-server"
 
-run_client "$ipc" produce user_events
-expect_todo produce
 run_client "$ipc" subscribe user_events client0
 expect_todo subscribe
 run_client "$ipc" info client0
