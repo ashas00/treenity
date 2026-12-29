@@ -99,8 +99,8 @@ TEST(TopicTest, AppendsGetConsecutiveOffsetsInSendOrder) {
 
     ASSERT_EQ(topic.log().size(), kMessages);
     for (std::uint32_t i = 0; i < kMessages; ++i) {
-        const auto message = topic.log().read(i);
-        ASSERT_TRUE(message.has_value());
+        const auto* message = topic.log().read(i);
+        ASSERT_NE(message, nullptr);
         EXPECT_EQ(message->offset, i);
         EXPECT_EQ(message->value, bytes(std::to_string(i)));
     }

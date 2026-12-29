@@ -154,7 +154,7 @@ private:
         consumers_.emplace(attach.name, std::move(consumer));
         // Nothing is appended while it catches up: only this thread appends.
         for (std::uint32_t offset = attach.start_offset; offset < log_.size(); ++offset) {
-            const auto message = log_.read(offset);
+            const Message* message = log_.read(offset);
             if (std::ranges::starts_with(message->key, attach.prefix) &&
                 !deliver(attach.name, encode_deliver(*message))) {
                 return; // dropped: not added to the index
