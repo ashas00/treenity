@@ -36,10 +36,6 @@ std::unexpected<ClientFailure> failure(ExitCode exit_code, std::string message) 
     return std::unexpected{ClientFailure{exit_code, std::move(message)}};
 }
 
-std::uint32_t sender_pid(const Request& request) {
-    return std::visit([](const auto& message) { return message.client_pid; }, request);
-}
-
 // A missing path or one that is not a FIFO means no server was ever there: a connection failure.
 // Checked before anything is opened, as a regular file would open and take the request.
 std::expected<void, ClientFailure> check_server(std::string_view ipc) {

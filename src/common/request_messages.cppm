@@ -111,3 +111,8 @@ export [[nodiscard]] constexpr bool expects_reply(const Request& request) {
     return !std::holds_alternative<CommitRequest>(request)
         && !std::holds_alternative<DisconnectRequest>(request);
 }
+
+// The process whose reply FIFO gets the answer (PROTOCOL.md, section 2).
+export [[nodiscard]] std::uint32_t sender_pid(const Request& request) {
+    return std::visit([](const auto& message) { return message.client_pid; }, request);
+}

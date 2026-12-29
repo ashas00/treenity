@@ -58,7 +58,7 @@ protected:
                 throw std::runtime_error{"the request does not decode"};
             }
             if (reply_frame) {
-                const auto pid = std::visit([](const auto& message) { return message.client_pid; }, *request);
+                const auto pid = sender_pid(*request);
                 auto reply_fifo = Fifo::open(reply_path(ipc_, pid), O_WRONLY | O_NONBLOCK);
                 if (!reply_fifo || !reply_fifo->write_frame(*reply_frame)) {
                     throw std::runtime_error{"cannot write the reply"};

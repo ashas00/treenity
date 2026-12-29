@@ -34,10 +34,6 @@ std::optional<std::uint32_t> sender_pid(std::span<const std::byte> frame) {
     return ByteReader{frame.subspan(kFrameHeaderSize)}.get_u32();
 }
 
-std::uint32_t sender_pid(const Request& request) {
-    return std::visit([](const auto& message) { return message.client_pid; }, request);
-}
-
 }  // namespace
 
 // Owns the main FIFO, the lock file and the topics. The files are removed when the Server is
