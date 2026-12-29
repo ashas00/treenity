@@ -148,6 +148,15 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
     return std::move(*reply);
 }
 
+// Every reply but the one the command waits for: an ERR carries its own exit code, any other
+// type means the server broke the protocol.
+export [[nodiscard]] std::unexpected<ClientFailure> refused(const Reply& reply) {
+    if (const auto* error = std::get_if<ErrReply>(&reply)) {
+        return std::unexpected{ClientFailure{exit_code_for(error->code), error->message}};
+    }
+    return std::unexpected{ClientFailure{ExitCode::ServerFailure, "unexpected reply from the server"}};
+}
+
 // Sends a request that gets no reply: COMMIT and DISCONNECT.
 export [[nodiscard]] std::expected<void, ClientFailure> send_without_reply(std::string_view ipc,
                                                              const Request& request) {

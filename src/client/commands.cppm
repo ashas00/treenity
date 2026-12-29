@@ -5,22 +5,8 @@ export module commands;
 import std;
 import arguments;
 import client_request;
-import exit_codes;
 import reply_messages;
 import request_messages;
-
-namespace {
-
-// Every reply but the one the command waits for: an ERR carries its own exit code, any other
-// type means the server broke the protocol.
-std::unexpected<ClientFailure> refused(const Reply& reply) {
-    if (const auto* error = std::get_if<ErrReply>(&reply)) {
-        return std::unexpected{ClientFailure{exit_code_for(error->code), error->message}};
-    }
-    return std::unexpected{ClientFailure{ExitCode::ServerFailure, "unexpected reply from the server"}};
-}
-
-}  // namespace
 
 // The line for stdout, or why the command failed. Apart from the exchange, so it is tested
 // without a server.
