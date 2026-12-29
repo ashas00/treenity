@@ -24,6 +24,12 @@ export struct ClientFailure {
     std::string message;
 };
 
+// What SIGINT or SIGTERM does while a client waits for its reply (PROTOCOL.md section 4).
+export enum class OnStop {
+    GiveUp,        // the client fails at once: the server never confirmed the request
+    WaitForReply,  // a producer still learns whether its last message was stored
+};
+
 namespace {
 
 std::unexpected<ClientFailure> failure(ExitCode exit_code, std::string message) {
@@ -79,7 +85,7 @@ std::expected<void, ClientFailure> write_request(std::string_view ipc, const Req
 
 // Waits until the reply starts to arrive. SIGINT and SIGTERM only set a flag (stop_signal), so the
 // wait is cut into short ones to notice it; returning is what removes the reply FIFO.
-std::expected<void, ClientFailure> wait_for_reply(Fifo& reply_fifo) {
+std::expected<void, ClientFailure> wait_for_reply(Fifo& reply_fifo, OnStop on_stop) {
     const auto deadline = std::chrono::steady_clock::now() + kReplyTimeout;
     while (std::chrono::steady_clock::now() < deadline) {
         const auto readable = reply_fifo.wait_readable(kStopCheckInterval);
@@ -90,7 +96,7 @@ std::expected<void, ClientFailure> wait_for_reply(Fifo& reply_fifo) {
         if (*readable) {
             return {};
         }
-        if (stop_requested()) {
+        if (on_stop == OnStop::GiveUp && stop_requested()) {
             return failure(ExitCode::ServerFailure, "interrupted before the server replied");
         }
     }
@@ -104,7 +110,8 @@ std::expected<void, ClientFailure> wait_for_reply(Fifo& reply_fifo) {
 // The reply FIFO lives only for this one exchange. A new one each time also keeps a later request
 // from seeing the end of the stream the server left on the old one, which poll() on Linux reports.
 export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::string_view ipc,
-                                                                  const Request& request) {
+                                                                  const Request& request,
+                                                                  OnStop on_stop = OnStop::GiveUp) {
     if (const auto checked = check_server(ipc); !checked) {
         return std::unexpected{checked.error()};
     }
@@ -129,7 +136,7 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
         return std::unexpected{sent.error()};
     }
 
-    if (const auto arrived = wait_for_reply(*reply_fifo); !arrived) {
+    if (const auto arrived = wait_for_reply(*reply_fifo, on_stop); !arrived) {
         return std::unexpected{arrived.error()};
     }
     // The server writes a reply in one go, so its rest gets the same deadline as its start.
@@ -146,6 +153,15 @@ export [[nodiscard]] std::expected<Reply, ClientFailure> send_with_reply(std::st
         return failure(ExitCode::ServerFailure, "the reply does not decode");
     }
     return std::move(*reply);
+}
+
+// Every reply but the one the command waits for: an ERR carries its own exit code, any other
+// type means the server broke the protocol.
+export [[nodiscard]] std::unexpected<ClientFailure> refused(const Reply& reply) {
+    if (const auto* error = std::get_if<ErrReply>(&reply)) {
+        return std::unexpected{ClientFailure{exit_code_for(error->code), error->message}};
+    }
+    return std::unexpected{ClientFailure{ExitCode::ServerFailure, "unexpected reply from the server"}};
 }
 
 // Sends a request that gets no reply: COMMIT and DISCONNECT.

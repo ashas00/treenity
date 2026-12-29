@@ -8,6 +8,8 @@ import arguments;
 import client_request;
 import commands;
 import exit_codes;
+import input_buffer;
+import producer;
 import stop_signal;
 
 namespace {
@@ -16,10 +18,14 @@ namespace {
 // against a stub by accident, and a script can tell "not built yet" from a real error.
 constexpr int kNotImplemented = 70;
 
+int fail(const ClientFailure& failure) {
+    std::println(std::cerr, "client: {}", failure.message);
+    return static_cast<int>(failure.exit_code);
+}
+
 int finish(const std::expected<std::string, ClientFailure>& output) {
     if (!output) {
-        std::println(std::cerr, "client: {}", output.error().message);
-        return static_cast<int>(output.error().exit_code);
+        return fail(output.error());
     }
     std::println("{}", *output);
     return static_cast<int>(ExitCode::Success);
@@ -58,8 +64,11 @@ int main(int argc, char* argv[]) {
     if (std::holds_alternative<ListCommand>(command)) {
         return finish(run_list(arguments->ipc, client_pid));
     }
-    if (std::holds_alternative<ProduceCommand>(command)) {
-        return not_implemented("produce", "M3: #50, #71");
+    if (const auto* produce = std::get_if<ProduceCommand>(&command)) {
+        InputBuffer stdin_buffer{STDIN_FILENO};
+        std::istream input{&stdin_buffer};
+        const auto produced = run_produce(arguments->ipc, client_pid, *produce, input);
+        return produced ? static_cast<int>(ExitCode::Success) : fail(produced.error());
     }
     if (std::holds_alternative<SubscribeCommand>(command)) {
         return not_implemented("subscribe", "M4: #51, #72");
