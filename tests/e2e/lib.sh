@@ -189,6 +189,13 @@ e2e_cleanup() {
     for ipc in $E2E_IPCS; do
         rm -f "$ipc" "$ipc"@* "$ipc".* 2>/dev/null
     done
+    # A sanitizer reports a data race or a memory error on the program's stderr. For a server that
+    # is a file no check reads, so without this the scenario would pass.
+    if grep -q -E 'Sanitizer|runtime error:' "$E2E_TMP"/*.err 2>/dev/null; then
+        grep -h -A 15 -E 'Sanitizer|runtime error:' "$E2E_TMP"/*.err | head -n 40 >&2
+        echo "FAIL: a sanitizer reported an error (above)" >&2
+        code=1
+    fi
     rm -rf "$E2E_TMP"
     exit "$code"
 }
