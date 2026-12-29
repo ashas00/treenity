@@ -33,7 +33,8 @@ stop_server INT                       # sets SERVER_CODE
 Helpers in `lib.sh`: `start_server`, `stop_server <signal> [pid]`, `run_client <args...>` (stdin from
 `CLIENT_STDIN`), `expect_exit`, `expect_stdout <line...>`, `expect_no_stdout`, `expect_stderr`,
 `expect_error <code>`, `expect_no_ipc_files <path-prefix>`, `background <command...>`, `fail <message>`.
-Servers left running and their FIFOs are removed when the scenario exits, failed or not.
+Servers left running and their FIFOs are removed when the scenario exits, failed or not. A scenario
+also fails if a sanitizer reported an error on a server's stderr.
 
 Scenarios must run on macOS too: bash 3.2, and no `timeout`, `/proc` or GNU-only options.
 
